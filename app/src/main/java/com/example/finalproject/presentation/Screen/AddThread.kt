@@ -32,6 +32,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +57,7 @@ import com.example.finalproject.BuildConfig
 import com.example.finalproject.data.remote.ImageUploading.uploadImageToCloudinary
 import com.example.finalproject.data.Model.SharedPref
 import com.example.finalproject.R
+import com.example.finalproject.Util.Resource
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
 import com.google.firebase.auth.FirebaseAuth
@@ -69,9 +72,7 @@ fun AddThread(navController: NavController,
 ){
 
 
-
-
-
+    val postState by threadViewModel.isPosted.collectAsState()
     val context = LocalContext.current
     var photoUrl by remember{ mutableStateOf(SharedPref.getImage(context))}
     var name by remember { mutableStateOf(SharedPref.getName(context)) }
@@ -82,6 +83,20 @@ fun AddThread(navController: NavController,
         FirebaseDatabase.getInstance()
             .getReference("users")
             .child(userId)
+    }
+
+    LaunchedEffect(postState) {
+        when (postState) {
+            is Resource.Success -> {
+                Toast.makeText(context, "Thread added successfully!", Toast.LENGTH_LONG).show()
+                navController.navigate(Screens.Home.route)
+                threadViewModel.resetState() // Clear the state so it doesn't trigger again
+            }
+            is Resource.Error -> {
+                Toast.makeText(context, (postState as Resource.Error).message, Toast.LENGTH_LONG).show()
+            }
+            else -> {}
+        }
     }
 
 
@@ -206,7 +221,7 @@ fun AddThread(navController: NavController,
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier
                                     .clickable {
-                                        var isGranted = ContextCompat.checkSelfPermission(
+                                        val isGranted = ContextCompat.checkSelfPermission(
                                             context,
                                             requestToPermission
                                         ) == PackageManager.PERMISSION_GRANTED
@@ -232,50 +247,20 @@ fun AddThread(navController: NavController,
                 Spacer(modifier = Modifier.height(15.dp))
 
                 Button(onClick = {
-                    if (imageRef == null && caption.isEmpty()) {
-                        Toast.makeText(context, "make thread first", Toast.LENGTH_LONG).show()
-                    } else {
-                        if (imageRef != null) {
-                            uploadImageToCloudinary(
-                                context,
-                                imageRef!!,
-                                BuildConfig.CLOUDINARY_API_KEY,
-                                BuildConfig.CLOUDINARY_API_SECRET,
-                                BuildConfig.CLOUDINARY_UPLOAD_PRESET
-                            ) { url ->
-                                threadViewModel.saveThread(
-                                    FirebaseAuth.getInstance().currentUser?.uid,
-                                    url,
-                                    caption
-                                ) {
-                                    if (it) {
-                                        Toast.makeText(
-                                            context,
-                                            "thread added successfully!",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        navController.navigate(Screens.Home.route)
-                                    }
-                                }
-                            }
+                        if (imageRef == null && caption.isEmpty()) {
+                            Toast.makeText(context, "Make thread first", Toast.LENGTH_LONG).show()
                         } else {
-                            threadViewModel.saveThread(
-                                uid = FirebaseAuth.getInstance().currentUser?.uid,
-                                thread = caption
-                            ) {
-                                if (it) {
-                                    Toast.makeText(
-                                        context,
-                                        "thread added successfully!",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    navController.navigate(Screens.Home.route)
-                                }
-                            }
+                            // Just one clean call!
+                            threadViewModel.saveThread(imageRef,caption)
                         }
+                    },
+                    enabled = postState !is Resource.Loading // Disable button while uploading
+                ) {
+                    if (postState is Resource.Loading) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        Text("Post")
                     }
-                }) {
-                    Text("Post")
                 }
 
             }

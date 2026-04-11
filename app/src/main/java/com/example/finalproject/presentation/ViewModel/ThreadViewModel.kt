@@ -1,62 +1,73 @@
 package com.example.finalproject.presentation.ViewModel
 
-import android.annotation.SuppressLint
-import android.content.Context
+import com.example.finalproject.Util.SharedPrefsManager
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.finalproject.domain.model.CommentData
-import com.example.finalproject.data.Model.SharedPref
-import com.example.finalproject.domain.model.ThreadData
-import com.example.finalproject.domain.model.User
 import com.example.finalproject.Util.NotificationHelper
+import com.example.finalproject.Util.Resource
+import com.example.finalproject.domain.Repository.PostRepository
+import com.example.finalproject.domain.Repository.userReposotoryy
+import com.example.finalproject.domain.model.CommentData
+import com.example.finalproject.domain.model.PostData
+import com.example.finalproject.domain.model.User
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import com.google.firebase.firestore.firestore
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import java.time.LocalDateTime
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
+import javax.inject.Inject
 
-class ThreadViewModel : ViewModel() {
+@HiltViewModel
+class ThreadViewModel @Inject constructor(
+    private val postRepository: PostRepository,
+    private val userRepository : userReposotoryy,
+    private val sharedPrefs: SharedPrefsManager,
+    private val notificationHelper : NotificationHelper
+) : ViewModel() {
+   //after changes
+    private val _postDetail = MutableStateFlow<Resource<PostData>>(Resource.Loading())
+    val postDetail = _postDetail.asStateFlow()
+
+    private var _isPosted = MutableStateFlow<Resource<Boolean>?>(null)
+    var isPosted = _isPosted.asStateFlow()
+
+    private val _threads = MutableStateFlow<Resource<List<PostData>>>(Resource.Loading())
+    val threads = _threads.asStateFlow()
+
+    private var initialThreadsLoaded = false // Add this flag
+    private var lastProcessedTimestamp: String? = null
+
+
     var db = FirebaseDatabase.getInstance()
     var threadRef = db.getReference("threads")
     var userRef = db.getReference("users")
     var firestore = Firebase.firestore
-    private val notificationHelper = NotificationHelper()
 
-    private var _firebaseUser = MutableLiveData<FirebaseUser?>(FirebaseAuth.getInstance().currentUser)
-    var firebaseUser: LiveData<FirebaseUser?> = _firebaseUser
-
-    private var _isPosted = MutableLiveData<Boolean>()
-    var isPosted: LiveData<Boolean> = _isPosted
 
     private var _isLoading = MutableLiveData<Boolean>()
     var isLoading: LiveData<Boolean> = _isLoading
 
-    private var _threadData = MutableLiveData<List<ThreadData>>()
-    var threadData: LiveData<List<ThreadData>> = _threadData
+
 
 
     private var threadListener: ChildEventListener? = null
     private var isListening = false
 
-    private var initialThreadsLoaded = false // Add this flag
-    private var lastProcessedTimestamp: String? = null // Add this variable
 
-//    private val _comments = MutableLiveData<List<CommentData>>()
-//    var comments : LiveData<List<CommentData>> = _comments
 
     private val _comments = mutableStateMapOf<String, List<CommentData>>()
     val comments: Map<String, List<CommentData>> = _comments
@@ -65,16 +76,65 @@ class ThreadViewModel : ViewModel() {
 
 
 
-    fun getThreadData(threadId : String,onResult: (ThreadData?) -> Unit){
-        viewModelScope.launch(Dispatchers.IO){
-            try {
-                   val snapshot =  threadRef.child(threadId).get().await()
-                    val threadData = snapshot.getValue(ThreadData::class.java)
+    fun getPostDetails(postId: String){
+        viewModelScope.launch {
+            postRepository.getThreadData(postId).collect { result ->
+                _postDetail.value = result
+            }
+        }
+    }
 
-                    onResult(threadData)
-            }catch (e : Exception){
-                Log.e("ThreadViewModel", "Error getting thread data: ${e.message}")
-                onResult(null)
+    fun saveThread(imageUrl: Uri?, caption : String) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+
+        viewModelScope.launch {
+            // This one call in the repository handles Cloudinary AND Firebase
+            postRepository.saveThread(uid, imageUrl, caption).collect { result ->
+                _isPosted.value = result
+            }
+        }
+    }
+
+    // Fetching threads for a user
+    fun fetchUserThreads(uid: String) {
+        viewModelScope.launch {
+            postRepository.fetchThreads(uid).collect { result ->
+                _threads.value = result
+            }
+        }
+    }
+
+    fun resetState() {
+        _isPosted.value = null
+    }
+
+    // Listening for new threads for notifications
+    fun listenForNewThreads() {
+        viewModelScope.launch {
+            postRepository.observeNewThreads().collect { thread ->
+                val lastNotifiedTimestamp = sharedPrefs.getLastNotifiedTimestamp()
+                val threadId = thread.threadId?:return@collect
+                val userId = thread.uid ?: return@collect
+                // Filter Logic
+                if (thread.timestamp <= lastNotifiedTimestamp) return@collect
+
+
+                val tokenResult = userRepository.getFollowerOneSignalIds(userId)
+
+                if (tokenResult is Resource.Success) {
+                    tokenResult.data?.forEach { token ->
+                        // 77245553321` z j[30S/123
+                        // '+
+                        // 5589*+9jend Notification
+                        notificationHelper.sendNotification(
+                            title = "New Thread Posted!",
+                            message = "Check out the latest thread!",
+                            playerId = token
+                        )
+                    }
+                    sharedPrefs.saveLastNotifiedTimestamp(thread.timestamp)
+                    sharedPrefs.markNotificationAcknowledged(threadId)
+                }
             }
         }
     }
@@ -98,14 +158,13 @@ class ThreadViewModel : ViewModel() {
     }
 
     //Comment feature related functions
-
     fun addComment(threadId: String, commentText : String){
         viewModelScope.launch(Dispatchers.IO) {
             try{
-                var currentUserId = FirebaseAuth.getInstance().currentUser?.uid
-                var currentUserSnapshot = userRef.child(currentUserId!!).get().await()
+                val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
+                val currentUserSnapshot = userRef.child(currentUserId!!).get().await()
 
-                var currentUserName = currentUserSnapshot.getValue(User::class.java)?.userName ?: "Unknown"
+                val currentUserName = currentUserSnapshot.getValue(User::class.java)?.userName ?: "Unknown"
 
                 val commentId = threadRef.child(threadId).child("comments")
                     .push().key
@@ -128,7 +187,6 @@ class ThreadViewModel : ViewModel() {
         }
 
     }
-
     private var commentListener: ValueEventListener? = null
 
 
@@ -166,12 +224,11 @@ class ThreadViewModel : ViewModel() {
             }
         }
     }
-
     fun sendCommentNotification(threadId: String,commentData: CommentData){
         viewModelScope.launch (Dispatchers.IO){
             try {
                 val threadSnapshot = threadRef.child(threadId).get().await()
-                val threadData = threadSnapshot.getValue(ThreadData::class.java)?:return@launch
+                val threadData = threadSnapshot.getValue(PostData::class.java)?:return@launch
 
                 val threadOwnerId = threadData.uid
 
@@ -201,11 +258,6 @@ class ThreadViewModel : ViewModel() {
             }
         }
     }
-
-
-
-
-
     // Likes feature related functions
     fun toggleLike(threadId: String) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -217,7 +269,7 @@ class ThreadViewModel : ViewModel() {
                     return@launch
                 }
 
-                val threadData = threadSnapshot.getValue(ThreadData::class.java)
+                val threadData = threadSnapshot.getValue(PostData::class.java)
                 println("threadData is : ${threadData}")
                 threadData?.let {
                     val currentLikes = it.likes.toMutableMap()
@@ -241,9 +293,7 @@ class ThreadViewModel : ViewModel() {
             }
         }
     }
-
-
-    private fun sendLikeNotification(threadData: ThreadData, likerUserId: String) {
+    private fun sendLikeNotification(threadData: PostData, likerUserId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val threadOwnerId = threadData.uid
@@ -280,264 +330,6 @@ class ThreadViewModel : ViewModel() {
 
 
 
-    // Adding a new thread
-    @SuppressLint("NewApi")
-    fun saveThread(
-        uid: String?,
-        imageUrl: String? = "",
-        thread: String,
-        onSuccess: (Boolean) -> Unit
-    ) {
-        Log.e("threadviewmodel", "save thread mein aaya")
-        _isLoading.value = true
-        viewModelScope.launch {
-            val currentDateTime = LocalDateTime.now(ZoneOffset.UTC)
-            // Format the timestamp as an ISO 8601 string
-            val formatter = DateTimeFormatter.ISO_DATE_TIME
-            val threadTimestamp = currentDateTime.format(formatter)
-
-
-            val threadId = threadRef.push().key!!
-
-            val threadObject =
-                ThreadData(
-                    uid, imageUrl, thread, threadTimestamp,
-                    likes = emptyMap(),
-                    threadId = threadId,
-                    comments = emptyMap()
-                )
-
-            threadRef.child(threadId).setValue(threadObject)
-                .addOnSuccessListener {
-                    threadObject.threadId = threadId
-                    onSuccess(true)
-                    _isPosted.value = true
-                    _isLoading.value = false
-                    Log.e("threadviewmodel", "save ho gaya thread")
-
-                }
-                .addOnFailureListener {
-                    onSuccess(false)
-                    _isPosted.value = false
-                    _isLoading.value = false
-                    Log.e("threadviewmodel", "save thread nhi ho paya")
-                }
-        }
-    }
-
- // Fetching threads
-    fun fetchThreads(uid: String) {
-        _isLoading.value = true
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                threadRef.orderByChild("uid").equalTo(uid)
-                    .addListenerForSingleValueEvent(object : ValueEventListener {
-                        override fun onDataChange(snapshot: DataSnapshot) {
-                            val resultList = snapshot.children.reversed().mapNotNull {
-                                it.getValue(ThreadData::class.java)
-                            }
-                            _threadData.postValue(resultList)
-                            _isLoading.postValue(false)
-                            Log.e("threadviewmodel", "threads fetch ho gyi")
-                        }
-
-
-                        override fun onCancelled(error: DatabaseError) {
-                            Log.e("Firebase", "Error fetching threads: ${error.message}")
-                            _isLoading.postValue(false)
-
-                        }
-                    })
-            } catch (e: Exception) {
-                Log.e("Firebase", "Error fetching threads: ${e.message}")
-                _isLoading.postValue(false)
-
-            }
-        }
-    }
-
-// Listening for new threads for notifications
-    @SuppressLint("NewApi")
-    fun listenForNewThreads(context: Context) {
-
-        if (isListening) {
-            Log.e("threadviewmodel", "listenForNewFollowers se wapas gaya")
-//            return
-        }
-
-
-        Log.e("threadviewmodel", "listenForNewthreads mein aaya")
-
-        threadListener?.let {
-            threadRef.removeEventListener(it)
-            isListening = false
-        } // Remove any existing listener
-
-
-        var lastNotifiedTimestamp = SharedPref.getLastNotifiedTimestamp(context)
-
-        if (lastNotifiedTimestamp.isEmpty() || lastNotifiedTimestamp.equals("")) {
-            Log.d("threadviewmodel", "last timestamp : ${lastNotifiedTimestamp}")
-
-            val currentDateTime = LocalDateTime.now(ZoneOffset.UTC)
-            val formatter = DateTimeFormatter.ISO_DATE_TIME
-            lastNotifiedTimestamp = currentDateTime.format(formatter)
-            SharedPref.saveLastNotifiedTimestamp(context, lastNotifiedTimestamp)
-            Log.d("threadviewmodel", "save ke baad ${SharedPref.getLastNotifiedTimestamp(context)}")
-
-            Log.d("threadviewmodel", "First run detected. Setting initial timestamp.")
-        }
-
-        Log.d("threadviewmodel", "Started listening for new threads") // Debug log
-
-        threadRef.orderByChild("timestamp")
-            .addListenerForSingleValueEvent(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    Log.d(
-                        "ThreadViewModel",
-                        "Initial threads loaded. Setting initialThreadsLoaded to true"
-                    )
-                    initialThreadsLoaded = true
-                }
-
-                override fun onCancelled(error: DatabaseError) {
-                    Log.e("ThreadViewModel", "Error loading initial threads: ${error.message}")
-                }
-            })
-
-
-        threadListener = object : ChildEventListener {
-            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
-                Log.d("threadviewmodel", "on child added mein aaya")  // Debug log
-
-                // Access threadData inside threadId
-                val threadData = snapshot.getValue(ThreadData::class.java) ?: return
-                val threadTimestamp = threadData.timestamp
-                val threadId = snapshot.key ?: return
-                val threadTitle = threadData.thread
-                val userId = threadData.uid ?: return
-
-//                Log.d("threadviewmodel", " thread data : $threadTitle")  // Debug log
-
-
-                if (!initialThreadsLoaded) {
-                    Log.d("ThreadViewModel", "Initial threads still loading. Ignoring thread.")
-                    return
-                }
-
-                if (threadTimestamp <= lastNotifiedTimestamp) {
-//                    Log.d("threadviewmodel", "Thread filtered out due to timestamp")  // Debug log
-                    return
-                }
-
-                if (SharedPref.isNotificationAcknowledged(context, threadId)) {
-                    Log.d(
-                        "ThreadViewModel",
-                        "Notification already acknowledged for thread: $threadId"
-                    )
-                    return
-                }
-
-
-                Log.d("threadviewmodel", "else mein aa gaye")
-                lastProcessedTimestamp = threadTimestamp
-
-
-                viewModelScope.launch {
-                    try {
-                        // Fetch followers from Firestore
-                        firestore.collection("Followers").document(userId).get()
-                            .addOnSuccessListener { followersDoc ->
-                                if (!followersDoc.exists()) {
-                                    Log.d("threadviewmodel", "folllowers esixt nahi karta")
-                                    return@addOnSuccessListener
-                                }
-
-                                Log.d("threadviewmodel", "user id : $userId")
-                                val followers =
-                                    followersDoc?.get("followers_id") as? List<String> ?: listOf()
-                                Log.d("threadviewmodel", "list of followers : ${followers}")
-
-
-                                followers.forEach { followerId ->
-                                    Log.e("threadviewmodel", "follower id : ${followerId}")
-
-
-                                    // Get OneSignal ID of the follower from Realtime Database
-                                    db.getReference("users").child(followerId).child("oneSignalId")
-                                        .get()
-                                        .addOnSuccessListener { oneSignalSnapshot ->
-                                            val oneSignalId =
-                                                oneSignalSnapshot.getValue(String::class.java)
-                                            Log.e(
-                                                "threadviewmodel",
-                                                "onesignal id : ${oneSignalId}"
-                                            )
-                                            if (!oneSignalId.isNullOrEmpty()) {
-                                                Log.e(
-                                                    "threadviewmodel",
-                                                    "Sending notification to: $followerId ($oneSignalId)"
-                                                ) // Debug log
-
-                                                notificationHelper.sendNotification(
-                                                    title = "New Thread Posted!",
-                                                    message = "Check out the latest thread by : ${threadTitle}",
-                                                    playerId = oneSignalId
-                                                )
-                                                // Update lastNotifiedTimestamp AFTER sending notifications
-                                                lastProcessedTimestamp?.let {
-                                                    lastNotifiedTimestamp = it
-                                                    SharedPref.saveLastNotifiedTimestamp(
-                                                        context,
-                                                        lastNotifiedTimestamp
-                                                    )
-                                                    Log.d(
-                                                        "ThreadViewModel",
-                                                        "lastNotifiedTimestamp updated to: $lastNotifiedTimestamp"
-                                                    )
-                                                }
-
-                                                SharedPref.markNotificationAcknowledged(
-                                                    context,
-                                                    threadId
-                                                )
-                                            }
-                                        }
-                                }
-                            }.addOnFailureListener {
-                                Log.e("OneSignal", "Failed to fetch followers", it) // Debug log
-
-                            }
-
-                    } catch (e: Exception) {
-                        Log.d("ThreadViewModel", "error in fetchinf threads called ")
-                    }
-                }
-            }
-
-
-            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
-                Log.d("ThreadViewModel", "onChildChanged called")
-
-            }
-
-            override fun onChildRemoved(snapshot: DataSnapshot) {
-                Log.d("ThreadViewModel", "onChildRemoved called")
-            }
-
-            override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {
-                Log.d("ThreadViewModel", "onChildMoved called")
-            }
-
-            override fun onCancelled(error: DatabaseError) {
-                Log.e("ThreadViewModel", "data base errror : ${error.message}") // Debug log
-                isListening = false
-            }
-        }
-        threadRef.orderByChild("timestamp").addChildEventListener(threadListener!!)
-        isListening = true
-    }
-
     override fun onCleared() {
         super.onCleared()
         // Remove the listener when the ViewModel is cleared
@@ -552,4 +344,5 @@ class ThreadViewModel : ViewModel() {
             }
         }
     }
+
 }

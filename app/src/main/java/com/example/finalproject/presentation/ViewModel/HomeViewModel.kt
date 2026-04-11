@@ -5,26 +5,29 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.finalproject.domain.model.ThreadData
+import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 
-class HomeViewModel : ViewModel() {
+@HiltViewModel
+class HomeViewModel @Inject constructor() : ViewModel() {
     var db = FirebaseDatabase.getInstance()
     var threadRef = db.getReference("threads")
     var users = db.getReference("users")
 
 
-    private var _threadAndUser = MutableLiveData<List<Pair<ThreadData, User>>>()
-    var threadAndUser: LiveData<List<Pair<ThreadData, User>>> = _threadAndUser
+    private var _threadAndUser = MutableLiveData<List<Pair<PostData, User>>>()
+    var threadAndUser: LiveData<List<Pair<PostData, User>>> = _threadAndUser
 
     private var _isLoading = MutableLiveData<Boolean>()
     var isLoading: LiveData<Boolean> = _isLoading
@@ -37,7 +40,7 @@ class HomeViewModel : ViewModel() {
                     _isLoading.postValue(true)
 
                     val threadId = snapshot.key
-                    val threadData = snapshot.getValue(ThreadData::class.java)
+                    val threadData = snapshot.getValue(PostData::class.java)
                     threadData?.let {
 
                         if (it.threadId == null) {
@@ -86,7 +89,7 @@ class HomeViewModel : ViewModel() {
                 try {
                     val threadId = snapshot.key
                     Log.d("onChildChanged", "Thread changed: $threadId")
-                    val threadData = snapshot.getValue(ThreadData::class.java)
+                    val threadData = snapshot.getValue(PostData::class.java)
                     threadData?.let { updatedThreadData ->
                         Log.d("onChildChanged", "Updated thread data: $updatedThreadData")
                         // Find the index of the thread in the current list
@@ -139,10 +142,10 @@ class HomeViewModel : ViewModel() {
             try {
                 _isLoading.postValue(true)
                 val snapshot = threadRef.orderByChild("timestamp").get().await()
-                val threadUserList = mutableListOf<Pair<ThreadData, User>>()
+                val threadUserList = mutableListOf<Pair<PostData, User>>()
                 for (threadSnapshot in snapshot.children.reversed()) {
                     val threadId = threadSnapshot.key
-                    val threadData = threadSnapshot.getValue(ThreadData::class.java)
+                    val threadData = threadSnapshot.getValue(PostData::class.java)
 
                     val threadRefToUpdate = threadRef.child(threadId!!)
                     threadData?.let {
@@ -171,10 +174,10 @@ class HomeViewModel : ViewModel() {
             try {
                 _isLoading.postValue(true)
                 val snapshot = threadRef.orderByChild("timestamp").get().await()
-                val threadUserList = mutableListOf<Pair<ThreadData, User>>()
+                val threadUserList = mutableListOf<Pair<PostData, User>>()
 
                 for (threadSnapshot in snapshot.children.reversed()) {
-                    val threadData = threadSnapshot.getValue(ThreadData::class.java)
+                    val threadData = threadSnapshot.getValue(PostData::class.java)
                     threadData?.let {
                         val user = fetchUser(it.uid!!)
                         threadUserList.add(it to user)

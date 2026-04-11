@@ -1,6 +1,7 @@
 package com.example.finalproject.presentation.Navigation
 
 import androidx.compose.runtime.Composable
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -25,17 +26,18 @@ import com.example.finalproject.presentation.ViewModel.ProfileSettingsViewModel
 import com.example.finalproject.presentation.ViewModel.SearchViewModel
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
 import com.example.finalproject.presentation.ViewModel.UserViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
 
 
 @Composable
 fun navigation (){
     val navController = rememberNavController()
-    val authViewModel : AuthViewModel = viewModel()
-    val threadViewModel : ThreadViewModel = viewModel()
-    val homeViewModel : HomeViewModel = viewModel()
-    val userViewModel : UserViewModel = viewModel()
-    val searchViewModel : SearchViewModel = viewModel()
-    val profileSettingsViewmodel : ProfileSettingsViewModel = viewModel()
+    val authViewModel : AuthViewModel = hiltViewModel()
+    val threadViewModel : ThreadViewModel = hiltViewModel()
+    val homeViewModel : HomeViewModel = hiltViewModel()
+    val userViewModel : UserViewModel = hiltViewModel()
+    val searchViewModel : SearchViewModel = hiltViewModel()
+    val profileSettingsViewmodel : ProfileSettingsViewModel = hiltViewModel()
 
     NavHost(navController = navController,startDestination = Screens.Splash.route){
         composable(Screens.Splash.route){

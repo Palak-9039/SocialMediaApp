@@ -10,7 +10,6 @@ object SharedPref {
     private const val PREF_NAME = "users"
     private const val ACKNOWLEDGED_NOTIFICATIONS_KEY = "acknowledgedNotifications"
 
-
     private fun getSharedPreferences(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREF_NAME, MODE_PRIVATE)
     }

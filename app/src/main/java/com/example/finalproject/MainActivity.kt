@@ -33,14 +33,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.finalproject.presentation.Navigation.navigation
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
 import com.example.finalproject.presentation.ViewModel.UserViewModel
 
-import com.example.finalproject.ui.theme.FinalProjectTheme
+import com.example.finalproject.presentation.ui.theme.FinalProjectTheme
 import com.google.firebase.auth.FirebaseAuth
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val userViewModel: UserViewModel by viewModels()
     private val threadsViewModel: ThreadViewModel by viewModels()
@@ -113,7 +116,7 @@ class MainActivity : ComponentActivity() {
     private fun startListening() {
         val currentUser = auth.currentUser
         if (currentUser != null) {
-            threadsViewModel.listenForNewThreads(this)
+            threadsViewModel.listenForNewThreads()
             userViewModel.listenForNewFollowers(currentUser.uid, this)
         }
     }

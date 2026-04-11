@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
@@ -53,7 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.example.finalproject.data.Model.SharedPref
-import com.example.finalproject.domain.model.ThreadData
+import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.R
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.AuthViewModel
@@ -71,7 +70,7 @@ fun Profile(
 ) {
 
     val firebaseUser by authViewModel.firebaseUser.observeAsState(null)
-    val allThreads by threadViewModel.threadData.observeAsState(emptyList())
+//    val allThreads by threadViewModel.threadData.observeAsState(emptyList())
     val context = LocalContext.current
 
 
@@ -97,7 +96,7 @@ fun Profile(
 
     LaunchedEffect(userId) {
         Log.d("ProfileScreen", "LaunchedEffect is running")
-        threadViewModel.fetchThreads(userId)
+        threadViewModel.fetchUserThreads(userId)
         userViewModel.listenToUser(userId,context)
     }
 
@@ -157,10 +156,10 @@ fun Profile(
                 LazyColumn(
                     contentPadding = PaddingValues(8.dp)
                 ) {
-                    items(allThreads) { thread ->
-                        HorizontalDivider()
-                        PostItem(thread)
-                    }
+//                    items(allThreads) { thread ->
+//                        HorizontalDivider()
+//                        PostItem(thread)
+//                    }
                 }
             }
         }
@@ -233,7 +232,7 @@ fun ProfileHeader(
 
 @SuppressLint("NewApi")
 @Composable
-fun PostItem(threadData: ThreadData) {
+fun PostItem(threadData: PostData) {
     println("idhar aaya")
     Column(
         modifier = Modifier
@@ -282,7 +281,7 @@ fun PostItem(threadData: ThreadData) {
         ) {
 
             Text(
-                text = threadData.thread,
+                text = threadData.caption,
                 fontSize = 15.sp,
                 fontWeight = FontWeight(5),
                 color = Color.White
@@ -290,9 +289,9 @@ fun PostItem(threadData: ThreadData) {
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            if (threadData.imgUrl != "") {
+            if (threadData.imageUrl != "") {
                 AsyncImage(
-                    model = threadData.imgUrl,
+                    model = threadData.imageUrl,
                     contentDescription = "Thread image",
                     placeholder = painterResource(R.drawable.profile_image),
                     modifier = Modifier

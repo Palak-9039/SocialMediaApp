@@ -1,10 +1,11 @@
 package com.example.finalproject.presentation.ViewModel
 
 import androidx.lifecycle.ViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 
-class ProfileSettingsViewModel(
-//    private val repo : UserRepository
-) : ViewModel() {
+@HiltViewModel
+class ProfileSettingsViewModel @Inject constructor() : ViewModel() {
 
 //    private val _uiState = mutableStateOf(ProfileUiState())
 //    val uiState : State<ProfileUiState> = _uiState

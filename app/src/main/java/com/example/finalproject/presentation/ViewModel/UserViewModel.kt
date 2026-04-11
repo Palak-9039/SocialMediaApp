@@ -15,10 +15,13 @@
     import com.google.firebase.database.ValueEventListener
     import com.google.firebase.firestore.FieldValue
     import com.google.firebase.firestore.firestore
+    import dagger.hilt.android.lifecycle.HiltViewModel
     import kotlinx.coroutines.launch
     import kotlinx.coroutines.tasks.await
+    import javax.inject.Inject
 
-    class UserViewModel : ViewModel() {
+    @HiltViewModel
+    class UserViewModel @Inject constructor() : ViewModel() {
         private var db = FirebaseDatabase.getInstance()
         var users = db.getReference("users")
         var firestore = Firebase.firestore

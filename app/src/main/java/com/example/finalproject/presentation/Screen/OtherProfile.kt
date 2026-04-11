@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -26,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
@@ -40,9 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.example.finalproject.domain.model.ThreadData
+import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
 import com.example.finalproject.R
+import com.example.finalproject.Util.Resource
 import com.example.finalproject.presentation.ViewModel.AuthViewModel
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
 import com.example.finalproject.presentation.ViewModel.UserViewModel
@@ -57,7 +58,7 @@ fun otherprofile(navController: NavController,
 
 
 
-    val allThreads by threadViewmodel.threadData.observeAsState(emptyList())
+    val threadsState by threadViewmodel.threads.collectAsState()
     val userData by userViewModel.userData.observeAsState(null)
     val isLoading by userViewModel.isLoading.observeAsState(initial = false)
 
@@ -66,7 +67,7 @@ fun otherprofile(navController: NavController,
             userViewModel.fetchUser(userId)
         }
         FirebaseAuth.getInstance().currentUser?.uid?.let {
-            threadViewmodel.fetchThreads(userId)
+            threadViewmodel.fetchUserThreads(userId)
         }
     }
 
@@ -102,12 +103,19 @@ fun otherprofile(navController: NavController,
                         .padding(8.dp),
                     contentPadding = PaddingValues(8.dp)
                 ) {
-                    items(allThreads) { thread ->
-                        HorizontalDivider()
-                        if (userData != null) {
-                            OtherPostItem(thread, userData!!)
+
+                    if (threadsState is Resource.Success) {
+                        val threadList = (threadsState as Resource.Success<List<PostData>>).data ?: emptyList()
+
+                        items(threadList.size) { index ->
+                            val thread = threadList[index]
+                            HorizontalDivider()
+                            if (userData != null) {
+                                OtherPostItem(thread, userData!!)
+                            }
                         }
                     }
+//
                 }
             }
         }
@@ -126,7 +134,7 @@ fun OtherProfileHeader(
     val firebaseUser by authViewModel.firebaseUser.observeAsState()
     var context = LocalContext.current
 
-    var currentId : String = ""
+    var currentId = firebaseUser?.uid
 
     LaunchedEffect(user){
         currentId = FirebaseAuth.getInstance().currentUser?.uid.toString()
@@ -204,7 +212,7 @@ fun OtherProfileHeader(
 
 @SuppressLint("NewApi")
 @Composable
-fun OtherPostItem(threadData : ThreadData, user: User){
+fun OtherPostItem(threadData : PostData, user: User){
     println("idhar aaya")
     Column (
         modifier = Modifier
@@ -251,7 +259,7 @@ fun OtherPostItem(threadData : ThreadData, user: User){
         ){
 
             Text(
-                text = threadData.thread,
+                text = threadData.caption,
                 fontSize = 15.sp,
                 fontWeight = FontWeight(5),
                 color = Color.White
@@ -259,9 +267,9 @@ fun OtherPostItem(threadData : ThreadData, user: User){
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            if(threadData.imgUrl != ""){
+            if(threadData.imageUrl != ""){
                 AsyncImage(
-                    model = threadData.imgUrl,
+                    model = threadData.imageUrl,
                     contentDescription = "Thread image",
                     placeholder = painterResource(R.drawable.profile_image),
                     modifier = Modifier

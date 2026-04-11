@@ -46,7 +46,7 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.example.finalproject.data.Model.SharedPref
-import com.example.finalproject.domain.model.ThreadData
+import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
 import java.time.Instant
 import java.time.ZoneId
@@ -158,7 +158,7 @@ fun followingThreadsScreen(
 
 @SuppressLint("NewApi")
 @Composable
-fun threadItemFollowingThreads(threadData : ThreadData, user: User, navController: NavController){
+fun threadItemFollowingThreads(threadData : PostData, user: User, navController: NavController){
 
         Column (
             modifier = Modifier
@@ -210,7 +210,7 @@ fun threadItemFollowingThreads(threadData : ThreadData, user: User, navControlle
             ){
 
                 Text(
-                    text = threadData.thread,
+                    text = threadData.caption,
                     fontSize = 15.sp,
                     fontWeight = FontWeight(5),
                     color = Color.White
@@ -218,9 +218,9 @@ fun threadItemFollowingThreads(threadData : ThreadData, user: User, navControlle
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                if(threadData.imgUrl != ""){
+                if(threadData.imageUrl != ""){
                     AsyncImage(
-                        model = threadData.imgUrl,
+                        model = threadData.imageUrl,
                         contentDescription = "Thread image",
                         placeholder = painterResource(R.drawable.profile_image),
                         modifier = Modifier
