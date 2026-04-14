@@ -1,10 +1,8 @@
-package com.example.finalproject.data.Model
+package com.example.finalproject.data.local
 
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
-import androidx.compose.foundation.layout.add
-import kotlin.collections.remove
 
 object SharedPref {
     private const val PREF_NAME = "users"

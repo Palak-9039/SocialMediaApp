@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.finalproject.Util.NotificationHelper
 import com.example.finalproject.Util.Resource
+import com.example.finalproject.domain.Repository.InteractionRepository
 import com.example.finalproject.domain.Repository.PostRepository
 import com.example.finalproject.domain.Repository.userReposotoryy
 import com.example.finalproject.domain.model.CommentData
@@ -33,6 +34,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ThreadViewModel @Inject constructor(
+    private val interactionRepo : InteractionRepository,
     private val postRepository: PostRepository,
     private val userRepository : userReposotoryy,
     private val sharedPrefs: SharedPrefsManager,
@@ -48,14 +50,10 @@ class ThreadViewModel @Inject constructor(
     private val _threads = MutableStateFlow<Resource<List<PostData>>>(Resource.Loading())
     val threads = _threads.asStateFlow()
 
-    private var initialThreadsLoaded = false // Add this flag
-    private var lastProcessedTimestamp: String? = null
-
 
     var db = FirebaseDatabase.getInstance()
     var threadRef = db.getReference("threads")
     var userRef = db.getReference("users")
-    var firestore = Firebase.firestore
 
 
     private var _isLoading = MutableLiveData<Boolean>()
@@ -139,6 +137,8 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
+    //till here all functions are moved to repository ( Post Repository )
+
     fun getUser(userId : String?,onResult: (User?) -> Unit){
         viewModelScope.launch (Dispatchers.IO){
             if (userId == null) {
@@ -156,7 +156,6 @@ class ThreadViewModel @Inject constructor(
             }
         }
     }
-
     //Comment feature related functions
     fun addComment(threadId: String, commentText : String){
         viewModelScope.launch(Dispatchers.IO) {
@@ -188,8 +187,6 @@ class ThreadViewModel @Inject constructor(
 
     }
     private var commentListener: ValueEventListener? = null
-
-
     fun fetchComments(threadId : String){
         commentListener?.let {
             threadRef.child(threadId).child("comments").removeEventListener(it)
@@ -258,38 +255,20 @@ class ThreadViewModel @Inject constructor(
             }
         }
     }
+
     // Likes feature related functions
     fun toggleLike(threadId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val threadRef = threadRef.child(threadId)
-                val threadSnapshot = threadRef.get().await()
-                if (!threadSnapshot.exists()) {
-                    Log.e("toggleLike", "Thread does not exist in Firebase: $threadId")
-                    return@launch
+        viewModelScope.launch {
+            val result = interactionRepo.toggleLike(threadId)
+
+            when(result){
+                is Resource.Success -> {
+                    // trigger notification
                 }
-
-                val threadData = threadSnapshot.getValue(PostData::class.java)
-                println("threadData is : ${threadData}")
-                threadData?.let {
-                    val currentLikes = it.likes.toMutableMap()
-                    val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
-                    println("userid is : $currentUserId")
-
-                    if (currentUserId != null) {
-                        if (currentLikes.containsKey(currentUserId)) {
-                            currentLikes.remove(currentUserId)
-                        } else {
-                            currentLikes[currentUserId] = true
-                        }
-                        threadRef.child("likes").setValue(currentLikes).await()
-
-                        sendLikeNotification(threadData,currentUserId)
-                    }
-
+                is Resource.Error -> {
+                    Log.e("LikeError", result.message.toString())
                 }
-            } catch (e: Exception) {
-                Log.e("ThreadViewModel", "Error toggling like: ${e.message}")
+                else -> {}
             }
         }
     }
@@ -327,7 +306,6 @@ class ThreadViewModel @Inject constructor(
             }
         }
     }
-
 
 
     override fun onCleared() {

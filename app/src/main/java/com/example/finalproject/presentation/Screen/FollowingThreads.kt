@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import com.example.finalproject.data.Model.SharedPref
+import com.example.finalproject.data.local.SharedPref
 import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
 import java.time.Instant

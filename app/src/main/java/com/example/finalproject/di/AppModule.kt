@@ -1,6 +1,7 @@
 package com.example.finalproject.di
 
-import com.example.finalproject.data.remote.ImageUploading.CloudinaryApi
+import com.example.finalproject.data.remote.api.CloudinaryApi
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.firestore.FirebaseFirestore
@@ -46,5 +47,11 @@ object AppModule {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(CloudinaryApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideFirebaseAuth(): FirebaseAuth {
+        return FirebaseAuth.getInstance()
     }
 }

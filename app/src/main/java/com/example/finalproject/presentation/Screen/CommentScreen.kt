@@ -61,230 +61,230 @@ import kotlinx.coroutines.launch
 fun commentScreen(threadId : String,navController: NavController,threadViewModel: ThreadViewModel){
 
 
-//    val comments = threadViewModel.comments
-//    val threadDatas by threadViewModel.threadData.observeAsState()
-//
-//    LaunchedEffect(threadId,comments){
-//        threadViewModel.fetchComments(threadId)
-//    }
-//
-//
-//    var threadData by remember { mutableStateOf<PostData?>(null) }
-//    var userDataMap by remember { mutableStateOf<Map<String, User>>(emptyMap()) }
-//    var coroutineScope = rememberCoroutineScope()
-//
-//    LaunchedEffect (threadId){
-//        coroutineScope.launch {
-//            threadViewModel.getPostDetails(threadId){
-//                threadData = it
-//                Log.d("CommentsScreen","thread data $threadData")
-//            }
-//        }
-//    }
-//
-//
-//
-//
-//    var text by remember { mutableStateOf("") }
-//    Scaffold(
-//        topBar = { MyTopbar() }
-//    ){
-//       Column(
-//           modifier = Modifier
-//               .fillMaxSize()
-//               .padding(it),
-//           verticalArrangement = Arrangement.SpaceBetween,
-//           horizontalAlignment = Alignment.CenterHorizontally
-//       ) {
-//
-//           val commentsForThread = comments[threadId]
-//           if(commentsForThread.isNullOrEmpty()){
-//               Text("No comments yet",
-//                   fontSize = 40.sp,
-//                   color = MaterialTheme.colorScheme.onBackground)
-//           }else{
-//               if (threadData != null) {
-//                   LazyColumn {
-//                       items(commentsForThread) { comment ->
-//                           HorizontalDivider(color = MaterialTheme.colorScheme.onSecondary)
-//                           CommentItem(comment, threadData!!)
-//                       }
-//                   }
-//               }else {
-//                   CircularProgressIndicator()
-//                   Text("Loading thread data...")
-//               }
-//           }
-//          Row{
-//              ThreadsTextField(
-//                  value = text,
-//                  onValueChange = { text = it },
-//                  label = "Enter your text here",
-//                  modifier = Modifier.padding(8.dp),
-//                  textStyle = TextStyle(
-//                      fontSize = 16.sp,
-//                      fontWeight = FontWeight.Normal,
-//                      color = MaterialTheme.colorScheme.onPrimaryContainer
-//                  ),
-//                  cursorColor = Color.Black,
-//                  labelColor = Color.Gray,
-//                  clearIconColor = Color.Gray,
-//                  underlineColor = MaterialTheme.colorScheme.onSecondary,
-//                  unfocusedUnderlineColor = MaterialTheme.colorScheme.onSecondary,
-//                  containerColor = Color.Transparent
-//              ){
-//                  threadViewModel.addComment(threadId,text)
-//                  text = ""
-//              }
-//          }
-//       }
-//    }
-//}
-//
-//@Composable
-//fun CommentItem(comment: CommentData, threadData: PostData) {
-//    Row(
-//        modifier = Modifier
-//            .fillMaxWidth()
-//            .padding(8.dp)
-//    ){
-////        AsyncImage(
-////            model = userData.imageUrl,
-////            contentDescription = null,
-////            placeholder = painterResource(R.drawable.profile_image),
-////            modifier = Modifier
-////                .size(40.dp)
-////                .clip(CircleShape),
-////            contentScale = ContentScale.FillBounds
-////        )
-//        Spacer(Modifier.height(8.dp))
-//        Column {
-//            Text(text = comment.userName ?: "Unknown User",
-//                fontWeight = FontWeight.Bold,
-//                fontSize = 15.sp,
-//                color = MaterialTheme.colorScheme.onBackground)
-//            Spacer(Modifier.height(16.dp))
-//            Text(text = comment.comment ?: "No comment",
-//                fontWeight = FontWeight.Bold,
-//                fontSize = 20.sp,
-//                color = MaterialTheme.colorScheme.onBackground)
-//        }
-//        }
-//
-//}
-//
-//@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3Api::class)
-//@Composable
-//fun ThreadsTextField(
-//    value: String,
-//    onValueChange: (String) -> Unit,
-//    modifier: Modifier = Modifier,
-//    label: String = "Label",
-//    textStyle: TextStyle = LocalTextStyle.current,
-//    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-//    keyboardActions: KeyboardActions = KeyboardActions.Default,
-//    visualTransformation: VisualTransformation = VisualTransformation.None,
-//    singleLine: Boolean = false,
-//    maxLines: Int = Int.MAX_VALUE,
-//    cursorColor: Color = MaterialTheme.colorScheme.primary,
-//    labelColor: Color = MaterialTheme.colorScheme.primary,
-//    clearIconColor: Color = MaterialTheme.colorScheme.primary,
-//    underlineColor: Color = MaterialTheme.colorScheme.primary,
-//    unfocusedUnderlineColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-//    containerColor: Color = Color.Transparent,
-//    onSendButtonClick: () -> Unit = {}
-//) {
-//    var isFocused by remember { mutableStateOf(false) }
-//
-//    Box(
-//        modifier = Modifier
-//            .fillMaxWidth()
-//            .padding(10.dp)
-//            .background(containerColor)
-//    ) {
-//        OutlinedTextField(
-//            value = value,
-//            onValueChange = onValueChange,
-//            modifier = Modifier
-//                .clip(RoundedCornerShape(25.dp))
-//                .fillMaxWidth()
-//                .onFocusChanged { isFocused = it.isFocused },
-//            textStyle = textStyle,
-//            keyboardOptions = keyboardOptions,
-//            keyboardActions = keyboardActions,
-//            visualTransformation = visualTransformation,
-//            singleLine = singleLine,
-//            maxLines = maxLines,
-//            label = {
-//                Text(
-//                    text = label,
-//                    color = labelColor
-//                )
-//            },
-//            trailingIcon = {
-//                if (value.isNotEmpty()) {
-//                    IconButton(onClick = { onSendButtonClick() }) {
-//                        Icon(
-//                            imageVector = Icons.Filled.Send,
-//                            contentDescription = "Clear",
-//                            tint = clearIconColor
-//                        )
-//                    }
-//                }
-//            },
-////            colors = TextFieldDefaults.OutlinedTextFieldColors(
-////                focusedBorderColor = underlineColor,
-////                unfocusedBorderColor = unfocusedUnderlineColor,
-////                cursorColor = cursorColor,
-////                containerColor = containerColor
-////            )
-//        )
-//    }
-//}
-//
-//@Composable
-//fun MyTopbar(){
-//    Row (
-//        modifier = Modifier
-//            .fillMaxWidth()
-//            .padding(8.dp),
-//        verticalAlignment = Alignment.CenterVertically,
-//        horizontalArrangement = Arrangement.SpaceBetween
-//    ){
-//        Row(verticalAlignment = Alignment.CenterVertically) {
-//            IconButton({}) {
-//                Icon(
-//                    imageVector = Icons.Default.ArrowBack,
-//                    contentDescription = "back"
-//                )
-//            }
-//            Spacer(Modifier.width(5.dp))
-//            Text(
-//                text = "Thread",
-//                style = TextStyle(
-//                    fontSize = 20.sp,
-//                    fontWeight = FontWeight.Bold,
-//                    color = MaterialTheme.colorScheme.onBackground
-//                )
-//            )
-//
-//        }
-//        Row (
-//            verticalAlignment = Alignment.CenterVertically
-//        ){
-//            IconButton({}) {
-//                Icon(
-//                    imageVector = Icons.Outlined.Notifications,
-//                    contentDescription = null
-//                )
-//            }
-//            Spacer(Modifier.width(5.dp))
-//            IconButton({}) {
-//                Icon(
-//                    imageVector = Icons.Rounded.MoreVert,
-//                    contentDescription = null
-//                )
-//            }
-//        }
-//    }
+    val comments = threadViewModel.comments
+    val threadDatas by threadViewModel.threadData.observeAsState()
+
+    LaunchedEffect(threadId,comments){
+        threadViewModel.fetchComments(threadId)
+    }
+
+
+    var threadData by remember { mutableStateOf<PostData?>(null) }
+    var userDataMap by remember { mutableStateOf<Map<String, User>>(emptyMap()) }
+    var coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect (threadId){
+        coroutineScope.launch {
+            threadViewModel.getPostDetails(threadId){
+                threadData = it
+                Log.d("CommentsScreen","thread data $threadData")
+            }
+        }
+    }
+
+
+
+
+    var text by remember { mutableStateOf("") }
+    Scaffold(
+        topBar = { MyTopbar() }
+    ){
+       Column(
+           modifier = Modifier
+               .fillMaxSize()
+               .padding(it),
+           verticalArrangement = Arrangement.SpaceBetween,
+           horizontalAlignment = Alignment.CenterHorizontally
+       ) {
+
+           val commentsForThread = comments[threadId]
+           if(commentsForThread.isNullOrEmpty()){
+               Text("No comments yet",
+                   fontSize = 40.sp,
+                   color = MaterialTheme.colorScheme.onBackground)
+           }else{
+               if (threadData != null) {
+                   LazyColumn {
+                       items(commentsForThread) { comment ->
+                           HorizontalDivider(color = MaterialTheme.colorScheme.onSecondary)
+                           CommentItem(comment, threadData!!)
+                       }
+                   }
+               }else {
+                   CircularProgressIndicator()
+                   Text("Loading thread data...")
+               }
+           }
+          Row{
+              ThreadsTextField(
+                  value = text,
+                  onValueChange = { text = it },
+                  label = "Enter your text here",
+                  modifier = Modifier.padding(8.dp),
+                  textStyle = TextStyle(
+                      fontSize = 16.sp,
+                      fontWeight = FontWeight.Normal,
+                      color = MaterialTheme.colorScheme.onPrimaryContainer
+                  ),
+                  cursorColor = Color.Black,
+                  labelColor = Color.Gray,
+                  clearIconColor = Color.Gray,
+                  underlineColor = MaterialTheme.colorScheme.onSecondary,
+                  unfocusedUnderlineColor = MaterialTheme.colorScheme.onSecondary,
+                  containerColor = Color.Transparent
+              ){
+                  threadViewModel.addComment(threadId,text)
+                  text = ""
+              }
+          }
+       }
+    }
+}
+
+@Composable
+fun CommentItem(comment: CommentData, threadData: PostData) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+    ){
+        AsyncImage(
+            model = userData.imageUrl,
+            contentDescription = null,
+            placeholder = painterResource(R.drawable.profile_image),
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape),
+            contentScale = ContentScale.FillBounds
+        )
+        Spacer(Modifier.height(8.dp))
+        Column {
+            Text(text = comment.userName ?: "Unknown User",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onBackground)
+            Spacer(Modifier.height(16.dp))
+            Text(text = comment.comment ?: "No comment",
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onBackground)
+        }
+        }
+
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3Api::class)
+@Composable
+fun ThreadsTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Label",
+    textStyle: TextStyle = LocalTextStyle.current,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    singleLine: Boolean = false,
+    maxLines: Int = Int.MAX_VALUE,
+    cursorColor: Color = MaterialTheme.colorScheme.primary,
+    labelColor: Color = MaterialTheme.colorScheme.primary,
+    clearIconColor: Color = MaterialTheme.colorScheme.primary,
+    underlineColor: Color = MaterialTheme.colorScheme.primary,
+    unfocusedUnderlineColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+    containerColor: Color = Color.Transparent,
+    onSendButtonClick: () -> Unit = {}
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(10.dp)
+            .background(containerColor)
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .clip(RoundedCornerShape(25.dp))
+                .fillMaxWidth()
+                .onFocusChanged { isFocused = it.isFocused },
+            textStyle = textStyle,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            label = {
+                Text(
+                    text = label,
+                    color = labelColor
+                )
+            },
+            trailingIcon = {
+                if (value.isNotEmpty()) {
+                    IconButton(onClick = { onSendButtonClick() }) {
+                        Icon(
+                            imageVector = Icons.Filled.Send,
+                            contentDescription = "Clear",
+                            tint = clearIconColor
+                        )
+                    }
+                }
+            },
+            colors = TextFieldDefaults.OutlinedTextFieldColors(
+                focusedBorderColor = underlineColor,
+                unfocusedBorderColor = unfocusedUnderlineColor,
+                cursorColor = cursorColor,
+                containerColor = containerColor
+            )
+        )
+    }
+}
+
+@Composable
+fun MyTopbar(){
+    Row (
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ){
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton({}) {
+                Icon(
+                    imageVector = Icons.Default.ArrowBack,
+                    contentDescription = "back"
+                )
+            }
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "Thread",
+                style = TextStyle(
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            )
+
+        }
+        Row (
+            verticalAlignment = Alignment.CenterVertically
+        ){
+            IconButton({}) {
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = null
+                )
+            }
+            Spacer(Modifier.width(5.dp))
+            IconButton({}) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = null
+                )
+            }
+        }
+    }
 }

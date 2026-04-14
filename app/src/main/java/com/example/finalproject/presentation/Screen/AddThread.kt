@@ -53,9 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.example.finalproject.BuildConfig
-import com.example.finalproject.data.remote.ImageUploading.uploadImageToCloudinary
-import com.example.finalproject.data.Model.SharedPref
+import com.example.finalproject.data.local.SharedPref
 import com.example.finalproject.R
 import com.example.finalproject.Util.Resource
 import com.example.finalproject.presentation.Navigation.Screens

@@ -3,6 +3,7 @@ package com.example.finalproject.data.remote.ImageUploading
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.example.finalproject.data.remote.api.RetrofitClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

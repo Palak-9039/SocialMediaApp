@@ -6,7 +6,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import com.example.finalproject.BuildConfig
 import com.example.finalproject.Util.Resource
-import com.example.finalproject.data.remote.ImageUploading.CloudinaryApi
+import com.example.finalproject.data.remote.api.CloudinaryApi
 import com.example.finalproject.data.remote.ImageUploading.generateSignature
 import com.example.finalproject.di.ThreadsReference
 import com.example.finalproject.domain.Repository.PostRepository
@@ -45,7 +45,6 @@ class PostRepositoryImpl @Inject constructor(
 
 
     @RequiresApi(Build.VERSION_CODES.O)
-    //unnecessary function all the same work done in upload thread
     override fun saveThread(
         uid: String,
         imageUrl: Uri?,
@@ -178,8 +177,6 @@ class PostRepositoryImpl @Inject constructor(
         }
     }
 
-
-
     private fun uriToMultipart(uri: Uri): MultipartBody.Part {
         val inputStream = context.contentResolver.openInputStream(uri)
         val file = File.createTempFile("upload", ".jpg", context.cacheDir)
@@ -192,5 +189,4 @@ class PostRepositoryImpl @Inject constructor(
     private fun createPart(value: String): RequestBody {
         return value.toRequestBody("text/plain".toMediaTypeOrNull())
     }
-
 }

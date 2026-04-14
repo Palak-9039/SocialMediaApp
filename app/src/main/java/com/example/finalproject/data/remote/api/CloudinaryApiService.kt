@@ -1,6 +1,6 @@
-package com.example.finalproject.data.remote.ImageUploading
+package com.example.finalproject.data.remote.api
 
-import com.example.finalproject.data.Model.CloudinaryResponse
+import com.example.finalproject.data.remote.dto.CloudinaryResponse
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.http.Multipart

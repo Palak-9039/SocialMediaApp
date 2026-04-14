@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.example.finalproject.data.remote.ImageUploading.uploadImageToCloudinary
-import com.example.finalproject.data.Model.SharedPref
+import com.example.finalproject.data.local.SharedPref
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase

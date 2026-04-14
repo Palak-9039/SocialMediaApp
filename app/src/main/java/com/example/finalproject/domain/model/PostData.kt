@@ -1,8 +1,5 @@
 package com.example.finalproject.domain.model
 
-//import kotlinx.parcelize.Parcelize
-
-
 data class PostData(
     val uid:String?="",
     val imageUrl:String? = "",

@@ -1,4 +1,4 @@
-package com.example.finalproject.data.Model
+package com.example.finalproject.data.remote.dto
 
 data class CloudinaryResponse(
     val secure_url: String,
