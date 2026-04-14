@@ -9,9 +9,11 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.MutableData
 import com.google.firebase.database.Transaction
+import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -22,45 +24,72 @@ class InteractionRepositoryImpl @Inject constructor(
 
     private val threadRef = db.getReference("threads")
 
-    override suspend fun toggleLike(threadId: String): Resource<Unit> = withContext(Dispatchers.IO) {
-         try {
-            val currentUserId = auth.currentUser?.uid ?: return@withContext Resource.Error("User not logged in")
-            val ref = threadRef.child(threadId).child("likes")
 
-             val result = ref.runTransaction(object : Transaction.Handler{
-                 override fun doTransaction(mutableData: MutableData): Transaction.Result {
-                     val likes = mutableData.value as? MutableMap<String, Boolean> ?: mutableMapOf()
+    override suspend fun toggleLike(threadId: String): Resource<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val currentUserId =
+                    auth.currentUser?.uid ?: return@withContext Resource.Error("User not logged in")
+                val ref = threadRef.child(threadId).child("likes")
 
-                     if(likes.containsKey(currentUserId)){
-                         likes.remove(currentUserId)
-                     }else{
-                         likes[currentUserId] = true
-                     }
+                val result = ref.runTransaction(object : Transaction.Handler {
+                    override fun doTransaction(mutableData: MutableData): Transaction.Result {
+                        val likes =
+                            mutableData.value as? MutableMap<String, Boolean> ?: mutableMapOf()
 
-                     mutableData.value = likes
-                     return Transaction.success(mutableData)
-                 }
+                        if (likes.containsKey(currentUserId)) {
+                            likes.remove(currentUserId)
+                        } else {
+                            likes[currentUserId] = true
+                        }
 
-                 override fun onComplete(
-                     error: DatabaseError?,
-                     committed: Boolean,
-                     currentData: DataSnapshot?
-                 ) {
-                     //transaction finished
-                 }
-             })
+                        mutableData.value = likes
+                        return Transaction.success(mutableData)
+                    }
 
-             Resource.Success(Unit)
-        }catch (e : Exception){
-            Resource.Error(e.message ?: "Unknown Error")
+                    override fun onComplete(
+                        error: DatabaseError?,
+                        committed: Boolean,
+                        currentData: DataSnapshot?
+                    ) {
+                        //transaction finished
+                    }
+                })
+
+                Resource.Success(Unit)
+            } catch (e: Exception) {
+                Resource.Error(e.message ?: "Unknown Error")
+            }
         }
-    }
 
     override fun addComment(threadId: String, commentText: String): Flow<Resource<Boolean>> {
         TODO("Not yet implemented")
     }
 
-    override fun fetchComments(threadId: String): Flow<Resource<List<CommentData>>> {
-        TODO("Not yet implemented")
+    override fun fetchComments(threadId: String): Flow<Resource<List<CommentData>>> = callbackFlow {
+        // setting initial state to loading
+        trySend(Resource.Loading())
+
+        val commentRef = threadRef.child(threadId).child("comments")
+
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val fetchedComments = snapshot.children.mapNotNull {
+                    it.getValue(CommentData::class.java)
+                }.sortedByDescending { it.timestamp }
+                trySend(Resource.Success(fetchedComments))
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                trySend(Resource.Error(error.message))
+            }
+        }
+
+        commentRef.addValueEventListener(listener)
+
+        // cleaning the listener when the Flow is closed
+        awaitClose {
+            commentRef.removeEventListener(listener)
+        }
     }
 }

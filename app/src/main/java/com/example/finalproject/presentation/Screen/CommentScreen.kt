@@ -1,19 +1,19 @@
 package com.example.finalproject.presentation.Screen
 
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,150 +26,129 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
+import com.example.finalproject.R
+import com.example.finalproject.Util.Resource
 import com.example.finalproject.domain.model.CommentData
-import com.example.finalproject.domain.model.PostData
-import com.example.finalproject.domain.model.User
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
-import kotlinx.coroutines.launch
 
 @Composable
-fun commentScreen(threadId : String,navController: NavController,threadViewModel: ThreadViewModel){
+fun commentScreen(
+    threadId: String,
+    navController: NavController,
+    threadViewModel: ThreadViewModel
+) {
 
 
-    val comments = threadViewModel.comments
-    val threadDatas by threadViewModel.threadData.observeAsState()
+    val comments by threadViewModel.commentsState.collectAsStateWithLifecycle()
+    val threadData by threadViewModel.postDetail.collectAsStateWithLifecycle()
 
-    LaunchedEffect(threadId,comments){
+    LaunchedEffect(threadId) {
         threadViewModel.fetchComments(threadId)
+        threadViewModel.getPostDetails(threadId)
     }
-
-
-    var threadData by remember { mutableStateOf<PostData?>(null) }
-    var userDataMap by remember { mutableStateOf<Map<String, User>>(emptyMap()) }
-    var coroutineScope = rememberCoroutineScope()
-
-    LaunchedEffect (threadId){
-        coroutineScope.launch {
-            threadViewModel.getPostDetails(threadId){
-                threadData = it
-                Log.d("CommentsScreen","thread data $threadData")
-            }
-        }
-    }
-
-
-
 
     var text by remember { mutableStateOf("") }
+
     Scaffold(
         topBar = { MyTopbar() }
-    ){
-       Column(
-           modifier = Modifier
-               .fillMaxSize()
-               .padding(it),
-           verticalArrangement = Arrangement.SpaceBetween,
-           horizontalAlignment = Alignment.CenterHorizontally
-       ) {
+    ) {
+        Column(
+            modifier = Modifier.padding(it)
+        ) {
+            when (val resource = comments) {
+                is Resource.Loading -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
 
-           val commentsForThread = comments[threadId]
-           if(commentsForThread.isNullOrEmpty()){
-               Text("No comments yet",
-                   fontSize = 40.sp,
-                   color = MaterialTheme.colorScheme.onBackground)
-           }else{
-               if (threadData != null) {
-                   LazyColumn {
-                       items(commentsForThread) { comment ->
-                           HorizontalDivider(color = MaterialTheme.colorScheme.onSecondary)
-                           CommentItem(comment, threadData!!)
-                       }
-                   }
-               }else {
-                   CircularProgressIndicator()
-                   Text("Loading thread data...")
-               }
-           }
-          Row{
-              ThreadsTextField(
-                  value = text,
-                  onValueChange = { text = it },
-                  label = "Enter your text here",
-                  modifier = Modifier.padding(8.dp),
-                  textStyle = TextStyle(
-                      fontSize = 16.sp,
-                      fontWeight = FontWeight.Normal,
-                      color = MaterialTheme.colorScheme.onPrimaryContainer
-                  ),
-                  cursorColor = Color.Black,
-                  labelColor = Color.Gray,
-                  clearIconColor = Color.Gray,
-                  underlineColor = MaterialTheme.colorScheme.onSecondary,
-                  unfocusedUnderlineColor = MaterialTheme.colorScheme.onSecondary,
-                  containerColor = Color.Transparent
-              ){
-                  threadViewModel.addComment(threadId,text)
-                  text = ""
-              }
-          }
-       }
+                is Resource.Error -> {
+                    Text("Error: ${resource.message}", color = Color.Red)
+                }
+
+                is Resource.Success -> {
+                    val comments = resource.data ?: emptyList()
+                    if (comments.isEmpty()) {
+                        Text("No comments yet", modifier = Modifier.weight(1f))
+                    } else {
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            items(comments) { comment ->
+                                CommentItem(comment)
+                            }
+                        }
+                    }
+                }
+            }
+
+            ThreadsTextField(
+                value = text,
+                onValueChange = { text = it },
+                onSendButtonClick = {
+                    threadViewModel.addComment(threadId, text)
+                    text = ""
+                }
+            )
+        }
     }
 }
 
 @Composable
-fun CommentItem(comment: CommentData, threadData: PostData) {
+fun CommentItem(comment: CommentData) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp)
-    ){
+    ) {
         AsyncImage(
-            model = userData.imageUrl,
+            model = comment.imgUrl ?: R.drawable.profile_image,
             contentDescription = null,
             placeholder = painterResource(R.drawable.profile_image),
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape),
-            contentScale = ContentScale.FillBounds
+            contentScale = ContentScale.Crop
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.width(12.dp))
         Column {
-            Text(text = comment.userName ?: "Unknown User",
+            Text(
+                text = comment.userName ?: "Unknown User",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onBackground)
+                color = MaterialTheme.colorScheme.onBackground
+            )
             Spacer(Modifier.height(16.dp))
-            Text(text = comment.comment ?: "No comment",
-                fontWeight = FontWeight.Bold,
+            Text(
+                text = comment.comment ?: "No comment",
                 fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onBackground)
+                color = MaterialTheme.colorScheme.onBackground
+            )
         }
-        }
+    }
 
 }
 
@@ -232,25 +211,26 @@ fun ThreadsTextField(
                     }
                 }
             },
-            colors = TextFieldDefaults.OutlinedTextFieldColors(
-                focusedBorderColor = underlineColor,
-                unfocusedBorderColor = unfocusedUnderlineColor,
-                cursorColor = cursorColor,
-                containerColor = containerColor
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = containerColor,
+                unfocusedContainerColor = containerColor,
+                focusedIndicatorColor = underlineColor,
+                unfocusedIndicatorColor = unfocusedUnderlineColor,
+                cursorColor = cursorColor
             )
         )
     }
 }
 
 @Composable
-fun MyTopbar(){
-    Row (
+fun MyTopbar() {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
-    ){
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({}) {
                 Icon(
@@ -269,9 +249,9 @@ fun MyTopbar(){
             )
 
         }
-        Row (
+        Row(
             verticalAlignment = Alignment.CenterVertically
-        ){
+        ) {
             IconButton({}) {
                 Icon(
                     imageVector = Icons.Outlined.Notifications,

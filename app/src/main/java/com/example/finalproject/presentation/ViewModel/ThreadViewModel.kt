@@ -3,6 +3,7 @@ package com.example.finalproject.presentation.ViewModel
 import com.example.finalproject.Util.SharedPrefsManager
 import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -63,10 +64,8 @@ class ThreadViewModel @Inject constructor(
     private var threadListener: ChildEventListener? = null
     private var isListening = false
 
-
-
-    private val _comments = mutableStateMapOf<String, List<CommentData>>()
-    val comments: Map<String, List<CommentData>> = _comments
+    private var _commentsState = MutableStateFlow<Resource<List<CommentData>>>(Resource.Loading())
+    var commentsState = _commentsState.asStateFlow()
 
     private var currentThreadId: String? = null
 
@@ -135,25 +134,7 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
-    //till here all functions are moved to repository ( Post Repository )
 
-    fun getUser(userId : String?,onResult: (User?) -> Unit){
-        viewModelScope.launch (Dispatchers.IO){
-            if (userId == null) {
-                Log.e("ThreadViewModel", "getUser called with null userId")
-                onResult(null)
-                return@launch // Exit the coroutine early
-            }
-            try {
-                val snapshot = userRef.child(userId).get().await()
-                val user = snapshot.getValue(User::class.java)
-                onResult(user)
-            } catch (e: Exception) {
-                Log.e("ThreadViewModel", "Error getting user data: ${e.message}")
-                onResult(null)
-            }
-        }
-    }
     //Comment feature related functions
     fun addComment(threadId: String, commentText : String){
         viewModelScope.launch(Dispatchers.IO) {
@@ -186,39 +167,12 @@ class ThreadViewModel @Inject constructor(
     }
     private var commentListener: ValueEventListener? = null
     fun fetchComments(threadId : String){
-        commentListener?.let {
-            threadRef.child(threadId).child("comments").removeEventListener(it)
-        }
-
-//        _comments.value = emptyList()
-        currentThreadId = threadId
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val commentRef = threadRef.child(threadId).child("comments")
-
-                commentListener = commentRef.addValueEventListener(object : ValueEventListener{
-                    override fun onDataChange(snapshot: DataSnapshot) {
-                        val fetchedComments  = mutableListOf<CommentData>()
-                        for (commentSnapshot in snapshot.children){
-                            val comment = commentSnapshot.getValue(CommentData::class.java)
-                            comment?.let { fetchedComments.add(comment) }
-                        }
-                        _comments[threadId] = fetchedComments.sortedBy { it.timestamp }
-                        Log.d("CommentsScreen","comments are : ${comments[threadId]}")
-                    }
-
-                    override fun onCancelled(error: DatabaseError) {
-                        Log.e("ThreadViewModel", "Error fetching comments: ${error.message}")
-                        _comments[threadId] = emptyList()
-                    }
-
-                })
-            }catch (e : Exception){
-                Log.e("ThreadViewModel", "Error fetching comments: ${e.message}")
-               _comments[threadId] = emptyList()
+        viewModelScope.launch {
+            interactionRepo.fetchComments(threadId).collect{result ->
+                _commentsState.value = result
             }
         }
-    }
+    } // repo done
     fun sendCommentNotification(threadId: String,commentData: CommentData){
         viewModelScope.launch (Dispatchers.IO){
             try {
