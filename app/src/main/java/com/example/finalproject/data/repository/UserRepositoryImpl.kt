@@ -1,8 +1,7 @@
 package com.example.finalproject.data.repository
 
 import com.example.finalproject.Util.Resource
-import com.example.finalproject.domain.Repository.userReposotoryy
-import com.google.firebase.database.DatabaseReference
+import com.example.finalproject.domain.Repository.UserRepository
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
@@ -11,7 +10,7 @@ import javax.inject.Inject
 class UserRepositoryImpl @Inject constructor(
     private val database: FirebaseDatabase,
     private val firestore: FirebaseFirestore
-) : userReposotoryy{
+) : UserRepository{
     override suspend fun getFollowerOneSignalIds(userId: String): Resource<List<String>> {
         return try {
             // 1. Get Followers from Firestore

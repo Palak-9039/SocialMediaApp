@@ -5,7 +5,7 @@ import com.example.finalproject.data.repository.PostRepositoryImpl
 import com.example.finalproject.data.repository.UserRepositoryImpl
 import com.example.finalproject.domain.Repository.InteractionRepository
 import com.example.finalproject.domain.Repository.PostRepository
-import com.example.finalproject.domain.Repository.userReposotoryy
+import com.example.finalproject.domain.Repository.UserRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -26,7 +26,7 @@ abstract class RepositoryModule {
     @Singleton
     abstract fun bindUserRepository(
         userRepositoryImpl : UserRepositoryImpl
-    ): userReposotoryy
+    ): UserRepository
 
     @Binds
     @Singleton

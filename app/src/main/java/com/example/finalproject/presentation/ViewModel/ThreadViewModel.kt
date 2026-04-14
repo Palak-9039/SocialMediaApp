@@ -12,18 +12,16 @@ import com.example.finalproject.Util.NotificationHelper
 import com.example.finalproject.Util.Resource
 import com.example.finalproject.domain.Repository.InteractionRepository
 import com.example.finalproject.domain.Repository.PostRepository
-import com.example.finalproject.domain.Repository.userReposotoryy
+import com.example.finalproject.domain.Repository.UserRepository
 import com.example.finalproject.domain.model.CommentData
 import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
-import com.google.firebase.firestore.firestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +34,7 @@ import javax.inject.Inject
 class ThreadViewModel @Inject constructor(
     private val interactionRepo : InteractionRepository,
     private val postRepository: PostRepository,
-    private val userRepository : userReposotoryy,
+    private val userRepository : UserRepository,
     private val sharedPrefs: SharedPrefsManager,
     private val notificationHelper : NotificationHelper
 ) : ViewModel() {
