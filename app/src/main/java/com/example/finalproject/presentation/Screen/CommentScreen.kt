@@ -1,11 +1,13 @@
 package com.example.finalproject.presentation.Screen
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.finalproject.R
 import com.example.finalproject.Util.Resource
 import com.example.finalproject.domain.model.CommentData
@@ -93,17 +99,37 @@ fun commentScreen(
 
                 is Resource.Success -> {
                     val comments = resource.data ?: emptyList()
+
+                    Box (modifier = Modifier.weight(1f)){
                     if (comments.isEmpty()) {
-                        Text("No comments yet", modifier = Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier.fillMaxSize(), // Fills the space between TopBar and Input field
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No comments yet",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
                     } else {
-                        LazyColumn(modifier = Modifier.weight(1f)) {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
                             items(comments) { comment ->
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                                )
                                 CommentItem(comment)
                             }
                         }
                     }
+                    }
                 }
             }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+            )
 
             ThreadsTextField(
                 value = text,
@@ -122,12 +148,17 @@ fun CommentItem(comment: CommentData) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(8.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top
     ) {
         AsyncImage(
-            model = comment.imgUrl ?: R.drawable.profile_image,
-            contentDescription = null,
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(comment.imgUrl)
+                .crossfade(true)
+                .build(),
             placeholder = painterResource(R.drawable.profile_image),
+            error = painterResource(R.drawable.profile_image),
+            contentDescription = "Profile picture",
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape),
@@ -136,92 +167,84 @@ fun CommentItem(comment: CommentData) {
         Spacer(Modifier.width(12.dp))
         Column {
             Text(
-                text = comment.userName ?: "Unknown User",
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onBackground
+                text = comment.userName ?: "User",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), // Smaller, punchy
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(2.dp)) // Tight spacing between name and text
             Text(
-                text = comment.comment ?: "No comment",
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onBackground
+                text = comment.comment ?: "",
+                style = MaterialTheme.typography.bodyLarge, // Standard reading size
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
             )
         }
     }
 
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ThreadsTextField(
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    label: String = "Label",
-    textStyle: TextStyle = LocalTextStyle.current,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    singleLine: Boolean = false,
-    maxLines: Int = Int.MAX_VALUE,
-    cursorColor: Color = MaterialTheme.colorScheme.primary,
-    labelColor: Color = MaterialTheme.colorScheme.primary,
-    clearIconColor: Color = MaterialTheme.colorScheme.primary,
-    underlineColor: Color = MaterialTheme.colorScheme.primary,
-    unfocusedUnderlineColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-    containerColor: Color = Color.Transparent,
-    onSendButtonClick: () -> Unit = {}
+    onSendButtonClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
+    // We simplify the parameters to focus on the "Threads" look
+    val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(10.dp)
-            .background(containerColor)
+            .padding(horizontal = 16.dp, vertical = 8.dp) // Standard social app padding
     ) {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier
-                .clip(RoundedCornerShape(25.dp))
                 .fillMaxWidth()
-                .onFocusChanged { isFocused = it.isFocused },
-            textStyle = textStyle,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            visualTransformation = visualTransformation,
-            singleLine = singleLine,
-            maxLines = maxLines,
-            label = {
+                .clip(RoundedCornerShape(24.dp)), // Pill shape
+            placeholder = {
                 Text(
-                    text = label,
-                    color = labelColor
+                    "Add a comment...",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    fontSize = 14.sp
                 )
             },
             trailingIcon = {
-                if (value.isNotEmpty()) {
-                    IconButton(onClick = { onSendButtonClick() }) {
+                if (value.isNotBlank()) {
+                    IconButton(onClick = onSendButtonClick) {
                         Icon(
                             imageVector = Icons.Filled.Send,
-                            contentDescription = "Clear",
-                            tint = clearIconColor
+                            contentDescription = "Send",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             },
+            maxLines = 4, // Allow it to grow slightly for long comments
+            shape = RoundedCornerShape(24.dp),
             colors = TextFieldDefaults.colors(
+                // Container Colors
                 focusedContainerColor = containerColor,
                 unfocusedContainerColor = containerColor,
-                focusedIndicatorColor = underlineColor,
-                unfocusedIndicatorColor = unfocusedUnderlineColor,
-                cursorColor = cursorColor
-            )
+
+                // Indicator (Border) Colors
+                focusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                unfocusedIndicatorColor = Color.Transparent, // This gives it the "Threads" look
+
+                // Text & Cursor Colors
+                cursorColor = MaterialTheme.colorScheme.primary,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+
+                // Label/Placeholder Colors
+                focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            ),
+            textStyle = TextStyle(fontSize = 15.sp)
         )
     }
 }
-
 @Composable
 fun MyTopbar() {
     Row(
@@ -238,9 +261,9 @@ fun MyTopbar() {
                     contentDescription = "back"
                 )
             }
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = "Thread",
+                text = "Comments",
                 style = TextStyle(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,

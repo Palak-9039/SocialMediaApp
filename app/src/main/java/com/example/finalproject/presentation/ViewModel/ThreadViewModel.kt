@@ -59,8 +59,6 @@ class ThreadViewModel @Inject constructor(
     var isLoading: LiveData<Boolean> = _isLoading
 
 
-
-
     private var threadListener: ChildEventListener? = null
     private var isListening = false
 
@@ -137,30 +135,18 @@ class ThreadViewModel @Inject constructor(
 
     //Comment feature related functions
     fun addComment(threadId: String, commentText : String){
+        if (commentText.isBlank()) return // Don't post empty comments
         viewModelScope.launch(Dispatchers.IO) {
-            try{
-                val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
-                val currentUserSnapshot = userRef.child(currentUserId!!).get().await()
+            val result = interactionRepo.addComment(threadId,commentText)
 
-                val currentUserName = currentUserSnapshot.getValue(User::class.java)?.userName ?: "Unknown"
-
-                val commentId = threadRef.child(threadId).child("comments")
-                    .push().key
-                val commentData = CommentData(
-                    commentId = commentId,
-                    userId =currentUserId,
-                    userName = currentUserName,
-                    comment = commentText,
-                    timestamp = System.currentTimeMillis()
-                )
-
-                threadRef.child(threadId).child("comments").child(commentId!!)
-                    .setValue(commentData).await()
-
-                sendCommentNotification(threadId,commentData)
-
-            }catch (e:Exception){
-                Log.e("Comments","Error in adding comment : ${e.message}")
+            when(result){
+                is Resource.Success -> {
+                    Log.d("AddComment", "Successfully posted")
+                }
+                is Resource.Error -> {
+                    Log.d("AddComment", "Error: ${result.message}")
+                }
+                else -> {}
             }
         }
 

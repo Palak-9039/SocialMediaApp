@@ -1,6 +1,7 @@
 package com.example.finalproject.data.repository
 
 import com.example.finalproject.Util.Resource
+import com.example.finalproject.Util.SharedPrefsManager
 import com.example.finalproject.domain.Repository.InteractionRepository
 import com.example.finalproject.domain.model.CommentData
 import com.google.firebase.auth.FirebaseAuth
@@ -14,12 +15,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 class InteractionRepositoryImpl @Inject constructor(
     private val db: FirebaseDatabase,
-    private val auth: FirebaseAuth
+    private val auth: FirebaseAuth,
+    private val sharedPrefs: SharedPrefsManager
 ) : InteractionRepository {
 
     private val threadRef = db.getReference("threads")
@@ -30,9 +33,9 @@ class InteractionRepositoryImpl @Inject constructor(
             try {
                 val currentUserId =
                     auth.currentUser?.uid ?: return@withContext Resource.Error("User not logged in")
-                val ref = threadRef.child(threadId).child("likes")
+                val likesRef = threadRef.child(threadId).child("likes")
 
-                val result = ref.runTransaction(object : Transaction.Handler {
+                val result = likesRef.runTransaction(object : Transaction.Handler {
                     override fun doTransaction(mutableData: MutableData): Transaction.Result {
                         val likes =
                             mutableData.value as? MutableMap<String, Boolean> ?: mutableMapOf()
@@ -62,8 +65,34 @@ class InteractionRepositoryImpl @Inject constructor(
             }
         }
 
-    override fun addComment(threadId: String, commentText: String): Flow<Resource<Boolean>> {
-        TODO("Not yet implemented")
+    override suspend fun addComment(threadId: String, commentText: String): Resource<Unit> = withContext(Dispatchers.IO){
+        try {
+            // getting current user ID
+            val currentUserId = auth.currentUser?.uid ?: return@withContext Resource.Error("User not logged in")
+
+            // pulling user details from SharedPrefs
+            val userName = sharedPrefs.getUserName()
+            val userImage = sharedPrefs.getImage()
+
+            val commentsRef = threadRef.child(threadId).child("comments").push()
+            val commentId = commentsRef.key ?: return@withContext Resource.Error("Firebase Error")
+
+            // creating new comment object
+            val newComment = CommentData(
+                commentId = commentId,
+                userId = currentUserId,
+                userName = userName,
+                comment = commentText,
+                imgUrl = userImage,
+                timestamp = System.currentTimeMillis()
+            )
+
+            // saving to firebase
+            commentsRef.setValue(newComment).await()
+            Resource.Success(Unit)
+        }catch (e: Exception) {
+            Resource.Error(e.message ?: "Failed to post comment")
+        }
     }
 
     override fun fetchComments(threadId: String): Flow<Resource<List<CommentData>>> = callbackFlow {
