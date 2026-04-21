@@ -1,24 +1,37 @@
 package com.example.finalproject.presentation.Screen
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -28,8 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,63 +53,99 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.example.finalproject.R
 import com.example.finalproject.domain.model.User
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.SearchViewModel
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun search(navController: NavController,
            searchViewModel: SearchViewModel
 ){
-     Column(
+
+    var search by remember{mutableStateOf("")}
+    val users by searchViewModel.userData.observeAsState(emptyList())
+
+    Scaffold(
+        bottomBar = { myBottomBar(navController) },
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        text = "Search",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    )
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = Color.Transparent
+                ),
+                modifier = Modifier.statusBarsPadding()
+            )
+        }
+    ) { innerPadding ->
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(10.dp),
-    horizontalAlignment = Alignment.CenterHorizontally
-    ){
-         var search by remember{mutableStateOf("")}
-         val users by searchViewModel.userData.observeAsState(emptyList())
+                .padding(innerPadding)
+        ) {
+            // search bar
+            TextField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = {
+                    Text("Search for creators...", color = Color.Gray, fontSize = 16.sp)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(54.dp)
+                    .clip(CircleShape),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                trailingIcon = {
+                    if (search.isNotEmpty()) {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = MaterialTheme.colorScheme.primary
+                ),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+            )
 
-         Text(
-             text = "Search",
-             style = TextStyle(
-                 fontWeight = FontWeight.ExtraBold,
-                 fontSize = 24.sp
-             ),
-             modifier = Modifier.padding(top = 16.dp, start = 16.dp)
-         )
-         OutlinedTextField(
-             value = search,
-             onValueChange = { search = it },
-             label = {
-                 Text(
-                     "Search User..", style = TextStyle(
-                         fontWeight = FontWeight.Light
-                     )
-                 )
-             },
-             keyboardOptions = KeyboardOptions(
-                 keyboardType = KeyboardType.Text
-             ),
-             singleLine = true,
-             modifier = Modifier.fillMaxWidth(),
-             leadingIcon = {
-                 Icon(imageVector = Icons.Default.Search, contentDescription = null)
-             }
-         )
+            Spacer(modifier = Modifier.height(8.dp))
 
-         Scaffold(
-             bottomBar = { myBottomBar(navController) }
-         ) {
-             val filterUser = users.filter{it.name.contains(search,ignoreCase = true)}
-             LazyColumn(modifier = Modifier.padding(it)) {
-                 items(filterUser){user->
-                     userItem(user,navController)
-                 }
-             }
-         }
-     }
+            // Results List
+            val filterUser = users.filter {
+                it.name.contains(search, ignoreCase = true) ||
+                        it.userName.contains(search, ignoreCase = true)
+            }
+
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(filterUser) { user ->
+                    userItem(user, navController)
+                }
+            }
+        }
+    }
 }
 
 
@@ -103,8 +154,10 @@ fun userItem(user: User, navController: NavController) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(10.dp).clickable {
-                navController.navigate(Screens.OtherProfile.route+"/${user.uid}")
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable {
+                navController.navigate(Screens.OtherProfile.route + "/${user.uid}")
             },
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -112,28 +165,37 @@ fun userItem(user: User, navController: NavController) {
             model = ImageRequest.Builder(LocalContext.current)
                 .data(user.imageUrl).build(),
             contentDescription = "Profile Image",
+            placeholder = painterResource(R.drawable.profile_image),
             modifier = Modifier
-                .size(75.dp)
+                .size(55.dp)
                 .clip(CircleShape),
             contentScale = ContentScale.Crop
         )
-        Spacer(modifier = Modifier.width(15.dp))
-        Column {
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = user.userName,
-                style = TextStyle(
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
                 )
             )
             Text(
                 text = user.name,
-                style = TextStyle(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraLight
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    fontWeight = FontWeight.Normal
                 )
             )
         }
 
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

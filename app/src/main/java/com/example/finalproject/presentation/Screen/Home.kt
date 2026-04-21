@@ -1,15 +1,9 @@
 package com.example.finalproject.presentation.Screen
 
-//import androidx.compose.ui.text.intl.Locale
-//import kotlin.time.Duration
-
-//import java.time.ZoneOffset
-//import java.time.format.DateTimeFormatter
 import android.annotation.SuppressLint
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,12 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.outlined.ModeComment
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,10 +49,10 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.example.finalproject.R
 import com.example.finalproject.data.local.SharedPref
 import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
-import com.example.finalproject.R
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.HomeViewModel
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
@@ -75,8 +69,6 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-
-//@RequiresApi(Build.VERSION_CODES.O)
 
 @SuppressLint("NewApi")
 fun timestampToReadableTime(timestamp: String): String {
@@ -99,7 +91,7 @@ fun timestampToReadableTime(timestamp: String): String {
             )
         }
     } catch (e: Exception) {
-        // Handle parsing errors gracefully
+        // Handle parsing errors
         e.printStackTrace()
         "Invalid Date"
     }
@@ -124,7 +116,6 @@ fun Home(
 
     var userName by remember { mutableStateOf(SharedPref.getUserName(context)) }
     var imageRef by remember { mutableStateOf(SharedPref.getImage(context)) }
-//    var name by remember { mutableStateOf(SharedPref.getName(context)) }
 
     val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
 
@@ -151,10 +142,6 @@ fun Home(
                     imageRef = newImage
                     SharedPref.saveImage(context, newImage)
                 }
-//                if(newName != null){
-//                    name = newName
-//                    SharedPref.saveName(context,newName)
-//                }
             }
 
             override fun onCancelled(error: DatabaseError) {
@@ -194,7 +181,6 @@ fun Home(
                     .fillMaxSize()
             ) {
                 if (isLoading == true) {
-                    // Display the progress indicator
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -248,150 +234,158 @@ fun Home(
 @SuppressLint("NewApi")
 @Composable
 fun threadItem(
-    threadData: PostData, user: User,
+    threadData: PostData,
+    user: User,
     navController: NavController,
     threadViewModel: ThreadViewModel
 ) {
-
     var isLiked by remember { mutableStateOf(false) }
     var likeCount by remember { mutableStateOf(0) }
-//    var commentCount by remember { mutableStateOf(0) }
     val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
-
 
     LaunchedEffect(threadData) {
         isLiked = currentUserId?.let { threadData.likes[it] == true } ?: false
         likeCount = threadData.likes.count { it.value }
-//        commentCount = threadViewModel.comments.value?.size?:0
-
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .padding(vertical = 4.dp)
             .background(MaterialTheme.colorScheme.background)
     ) {
+        // Header Section
         Row(
             modifier = Modifier
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(user.imageUrl).build(),
-                    contentDescription = "Profile image",
-                    placeholder = painterResource(R.drawable.profile_image),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            navController.navigate(Screens.OtherProfile.route + "/${user.uid}")
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(user.imageUrl).build(),
+                contentDescription = "Profile",
+                placeholder = painterResource(R.drawable.profile_image),
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable { navController.navigate(Screens.OtherProfile.route + "/${user.uid}") },
+                contentScale = ContentScale.Crop
+            )
 
-                        },
-                    contentScale = ContentScale.FillBounds
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                // Username
+            Column(
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .weight(1f)
+            ) {
                 Text(
                     text = user.userName,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                )
+                Text(
+                    text = timestampToReadableTime(threadData.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
             }
-            Text(
-                text = timestampToReadableTime(threadData.timestamp),
-                fontSize = 12.sp,
-                color = Color.Gray,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .align(Alignment.CenterVertically)
+
+            Icon(
+                imageVector = Icons.Default.MoreHoriz,
+                contentDescription = "Options",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
+        // Content Section
         Column(
-            modifier = Modifier.padding(start = 40.dp, end = 10.dp)
+            modifier = Modifier.padding(horizontal = 16.dp)
         ) {
-
             Text(
                 text = threadData.caption,
-                fontSize = 15.sp,
-                fontWeight = FontWeight(5),
-                color = Color.White
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            if (threadData.imageUrl != "") {
+            if (!threadData.imageUrl.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
                 AsyncImage(
-                    model = threadData.imageUrl,
-                    contentDescription = "Thread image",
-                    placeholder = painterResource(R.drawable.profile_image),
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(threadData.imageUrl).build(),
+                    contentDescription = "Post Image",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                        .clip(RoundedCornerShape(8.dp)),
-                    contentScale = ContentScale.Fit
+                        .clip(RoundedCornerShape(16.dp)), // More rounded = more modern
+                    contentScale = ContentScale.FillWidth
                 )
             }
         }
 
+        // Interaction Bar
         Row(
-            modifier = Modifier.padding(top = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Start
+            modifier = Modifier
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            LikeButton(isLiked = isLiked,
-                likeCount = likeCount,
-                onLikeClicked = {
-                    println("udi is ${threadData.threadId}")
-                    threadViewModel.toggleLike(threadData.threadId!!)
-                })
-//                Spacer(Modifier.width(4.dp))
-//                Text(text = "100", style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.width(4.dp))
-
-
-            IconButton(onClick = {
-                navController.navigate(Screens.CommentsScreen.route + "/${threadData.threadId}")
-            }) {
+            // Like Button
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { threadViewModel.toggleLike(threadData.threadId!!) }
+                    .padding(8.dp)
+            ) {
                 Icon(
-                    imageVector = Icons.Outlined.ModeComment,
-                    contentDescription = "comment",
-                    tint = MaterialTheme.colorScheme.onSecondary,
-                    modifier = Modifier.padding(end = 4.dp)
+                    imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Like",
+                    tint = if (isLiked) Color.Red else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
                 )
+                if (likeCount > 0) {
+                    Text(
+                        text = " $likeCount",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-//            Text(text = commentCount.toString(),
-////                color = MaterialTheme.colorScheme.onSecondary
-//            )
 
+            Spacer(modifier = Modifier.width(16.dp))
+
+            // Comment Button
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { navController.navigate(Screens.CommentsScreen.route + "/${threadData.threadId}") }
+                    .padding(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                    contentDescription = "Comment",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                if (threadData.comments.isNotEmpty()) {
+                    Text(
+                        text = " ${threadData.comments.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
-    }
 
-}
-
-@Composable
-fun LikeButton(
-    isLiked: Boolean,
-    likeCount: Int,
-    onLikeClicked: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.clickable { onLikeClicked() },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            contentDescription = "Like",
-            tint = if (isLiked) Color.Red else MaterialTheme.colorScheme.onSecondary,
-            modifier = Modifier.padding(end = 4.dp)
+        HorizontalDivider(
+            modifier = Modifier.padding(top = 4.dp),
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
         )
-        Text(text = likeCount.toString())
     }
 }
+

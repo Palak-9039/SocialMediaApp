@@ -43,7 +43,7 @@ class NotificationManager(private val context : Context) {
         val pendingIntent = PendingIntent.getActivity(context,0,intent,
             PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(context,CHANNEL_ID)
-            .setSmallIcon(R.drawable.threads_logo)
+            .setSmallIcon(R.drawable.profile_image)
             .setContentTitle(title)
             .setContentText(message)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

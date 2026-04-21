@@ -53,20 +53,7 @@ fun MainScreen(navController: NavController,
             .fillMaxSize()
             .padding(it)
             .background(MaterialTheme.colorScheme.background)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(70.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.threads_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground)
-                )
-            }
+
             TabRow(
                 selectedTabIndex = pagerState.currentPage,
                 indicator = { tabPositions: List<TabPosition> ->
@@ -74,7 +61,7 @@ fun MainScreen(navController: NavController,
                         modifier = Modifier.tabIndicatorOffset(
                             currentTabPosition = tabPositions[pagerState.currentPage]
                         ),
-                        color = Color.White // Set the indicator color to white
+                        color = Color.White
                     )
 
                 }

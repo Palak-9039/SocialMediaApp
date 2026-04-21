@@ -1,12 +1,11 @@
 package com.example.finalproject.presentation.Screen
 
-import android.annotation.SuppressLint
 import android.util.Log
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,25 +13,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,11 +52,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.example.finalproject.R
+import com.example.finalproject.Util.Resource
 import com.example.finalproject.data.local.SharedPref
 import com.example.finalproject.domain.model.PostData
-import com.example.finalproject.R
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.AuthViewModel
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
@@ -69,16 +75,12 @@ fun Profile(
 ) {
 
     val firebaseUser by authViewModel.firebaseUser.observeAsState(null)
-//    val allThreads by threadViewModel.threadData.observeAsState(emptyList())
+    val allThreads by threadViewModel.threads.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
 
     val user by userViewModel.userData.observeAsState()
-
     val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
-//    var userName by remember { mutableStateOf<String>(SharedPref.getUserName(context)) }
-//    var name by remember { mutableStateOf<String>(SharedPref.getName(context)) }
-//    var imageUrl by remember { mutableStateOf<String>(SharedPref.getImage(context)) }
 
 
     //Redirecting if not logged in
@@ -95,37 +97,39 @@ fun Profile(
 
     LaunchedEffect(userId) {
         Log.d("ProfileScreen", "LaunchedEffect is running")
-        threadViewModel.fetchUserThreads(userId)
-        userViewModel.listenToUser(userId,context)
+        userId.let {
+            threadViewModel.fetchUserThreads(userId)
+            userViewModel.listenToUser(userId, context)
+        }
     }
 
     LaunchedEffect(user) {
         user?.let {
-            SharedPref.saveImage(context,it.imageUrl ?: SharedPref.getImage(context))
-            SharedPref.saveUsername(context,it.userName)
-            SharedPref.saveName(context,it.name)
+            SharedPref.saveImage(context, it.imageUrl ?: SharedPref.getImage(context))
+            SharedPref.saveUsername(context, it.userName)
+            SharedPref.saveName(context, it.name)
         }
     }
-
-
 
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
     ModalNavigationDrawer(
-        modifier = Modifier.width(250.dp),
         drawerState = drawerState,
         drawerContent = {
-            DrawerContent(
-                onLogoutClick = {
-                    authViewModel.SignOut()
-                    Log.d("logout", "user logged out  $firebaseUser")
-                },
-                onProfileSettingsClick = {
-                    navController.navigate(Screens.ProfileSettingScreen.route)
-                }
-            )
+            ModalDrawerSheet(modifier = Modifier.width(280.dp)) {
+                DrawerContent(
+                    onLogoutClick = {
+                        scope.launch { drawerState.close() }
+                        authViewModel.SignOut()
+                    },
+                    onProfileSettingsClick = {
+                        scope.launch { drawerState.close() }
+                        navController.navigate(Screens.ProfileSettingScreen.route)
+                    }
+                )
+            }
         },
         gesturesEnabled = true
     ) {
@@ -133,32 +137,53 @@ fun Profile(
         Scaffold(
             bottomBar = { myBottomBar(navController) },
             topBar = {
-                ProfileTopAppBar(
-                    onOpenDrawer = {
-                        scope.launch {
-                            drawerState.apply {
-                                if (isClosed) open() else close()
-                            }
-                        }
-                    }
+                MyProfileTopAppbar(
+                    onOpenDrawer = { scope.launch { drawerState.open() } }
                 )
             }
         ) { innerPadding ->
-            Column(
+            LazyColumn(
                 modifier = Modifier
-                    .padding(innerPadding)
                     .fillMaxSize()
+                    .padding(innerPadding)
                     .background(MaterialTheme.colorScheme.background)
             ) {
-                user?.let { ProfileHeader(it.imageUrl?:"",it.name) }
+                item {
+                    user?.let {
+                        ProfileHeader(
+                            imageUrl = it.imageUrl ?: "",
+                            name = it.name,
+                            followerCount = 23,
+                            followingCount = 23
+                        )
+                    }
+                }
 
-                LazyColumn(
-                    contentPadding = PaddingValues(8.dp)
-                ) {
-//                    items(allThreads) { thread ->
-//                        HorizontalDivider()
-//                        PostItem(thread)
-//                    }
+                item {
+                    Text(
+                        text = "My Posts",
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = Color.Gray.copy(alpha = 0.3f))
+                }
+
+                // Show the user's threads
+                if (allThreads is Resource.Success) {
+                    val threadList =
+                        (allThreads as Resource.Success<List<PostData>>).data ?: emptyList()
+                    items(threadList.size) { index ->
+                        val thread = threadList[index]
+                        user?.let {
+                            threadItem(
+                                threadData = thread,
+                                user = it,
+                                navController = navController,
+                                threadViewModel = threadViewModel
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -171,216 +196,167 @@ fun Profile(
 @Composable
 fun ProfileHeader(
     imageUrl: String,
-    name: String
+    name: String,
+    followerCount: Int,
+    followingCount: Int
 ) {
-
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
-            .background(MaterialTheme.colorScheme.background),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 16.dp)
     ) {
-
-        Row(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-
-        }
-        AsyncImage(
-            model = imageUrl,
-            contentDescription = "profile image",
-            modifier = Modifier
-                .size(100.dp)
-                .clip(CircleShape)
-                .background(Color.Gray),
-            contentScale = ContentScale.Crop
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(text = "Android developer", fontSize = 14.sp, color = Color.Gray)
-        Spacer(modifier = Modifier.height(8.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "500",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-                Text(text = "Followers", fontSize = 14.sp, color = Color.Gray)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "250",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-                Text(text = "Following", fontSize = 14.sp, color = Color.Gray)
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-
-@SuppressLint("NewApi")
-@Composable
-fun PostItem(threadData: PostData) {
-    println("idhar aaya")
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 10.dp)
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(86.dp)
+                    .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), CircleShape)
+                    .padding(4.dp)
             ) {
                 AsyncImage(
-                    model = SharedPref.getImage(LocalContext.current),
-                    contentDescription = "Profile image",
+                    model = imageUrl,
+                    contentDescription = null,
                     placeholder = painterResource(R.drawable.profile_image),
                     modifier = Modifier
-                        .size(40.dp)
+                        .fillMaxSize()
                         .clip(CircleShape),
-                    contentScale = ContentScale.FillBounds
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                // Username
-                Text(
-                    text = SharedPref.getUserName(LocalContext.current),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    contentScale = ContentScale.Crop
                 )
             }
-            Text(
-                text = threadData.timestamp,
-                fontSize = 12.sp,
-                color = Color.Gray,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .align(Alignment.CenterVertically)
-            )
+
+            Spacer(modifier = Modifier.width(24.dp))
+
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ProfileStatItem(count = followerCount, label = "Followers")
+                ProfileStatItem(count = followingCount, label = "Following")
+            }
         }
 
-        Column(
-            modifier = Modifier.padding(start = 40.dp, end = 10.dp)
-        ) {
+        Spacer(modifier = Modifier.height(16.dp))
+
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+            )
 
             Text(
-                text = threadData.caption,
-                fontSize = 15.sp,
-                fontWeight = FontWeight(5),
-                color = Color.White
+                text = "Android Developer | Jetpack Compose Enthusiast",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary, // Subtle brand color
+                fontWeight = FontWeight.Medium
             )
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            if (threadData.imageUrl != "") {
-                AsyncImage(
-                    model = threadData.imageUrl,
-                    contentDescription = "Thread image",
-                    placeholder = painterResource(R.drawable.profile_image),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                        .clip(RoundedCornerShape(8.dp)),
-                    contentScale = ContentScale.Fit
-                )
-            }
+            Text(
+                text = "Building the future of social mobile at Sphere.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
-    }
+        Spacer(modifier = Modifier.height(20.dp))
 
+        Button(
+            onClick = { /* TODO */ },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp),
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        ) {
+            Text("Edit Profile", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+fun ProfileStatItem(count: Int, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Black
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.Gray
+        )
+    }
 }
 
 
-@SuppressLint("InlinedApi")
 @Composable
 fun DrawerContent(
-    modifier: Modifier = Modifier,
     onLogoutClick: () -> Unit,
     onProfileSettingsClick: () -> Unit
 ) {
-
-    ModalDrawerSheet {
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            "Profile Settings",
-            modifier = Modifier.padding(16.dp)
+            "Settings",
+            modifier = Modifier.padding(24.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
         )
-        HorizontalDivider()
+
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
         NavigationDrawerItem(
-            label = { Text("Drawer Item 1") },
+            label = { Text("Edit Profile") },
             selected = false,
-            onClick = {}
+            onClick = onProfileSettingsClick,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            icon = { Icon(Icons.Default.Edit, null) }
         )
+
+        Spacer(modifier = Modifier.weight(1f))
+
         NavigationDrawerItem(
-            label = { Text("Drawer Item 2") },
+            label = { Text("Logout", color = Color.Red) },
             selected = false,
-            onClick = {}
-        )
-        NavigationDrawerItem(
-            label = { Text("change profile photo") },
-            selected = false,
-            onClick = {
-                onProfileSettingsClick()
-            }
-        )
-        NavigationDrawerItem(
-            label = {
-                Text(
-                    "Logout",
-                    color = MaterialTheme.colorScheme.onError
-                )
-            },
-            selected = false,
-            onClick = {
-                onLogoutClick()
-            }
+            onClick = onLogoutClick,
+            modifier = Modifier.padding(12.dp),
+            icon = { Icon(Icons.Default.Logout, contentDescription = null, tint = Color.Red) }
         )
     }
 }
 
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileTopAppBar(onOpenDrawer: () -> Unit) {
-
-    TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-        ),
+fun MyProfileTopAppbar(
+    onOpenDrawer: () -> Unit
+) {
+    androidx.compose.material3.CenterAlignedTopAppBar(
         title = {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Profile", modifier = Modifier.padding(8.dp))
-                Icon(
+        },
+        actions = {
+            IconButton(onClick = onOpenDrawer) {
+                androidx.compose.material3.Icon(
                     imageVector = Icons.Default.Menu,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     contentDescription = "Menu",
-                    modifier = Modifier.clickable {
-                        onOpenDrawer()
-                    }
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-
-
+        },
+        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+            containerColor = Color.Transparent
+        ),
+        modifier = Modifier.statusBarsPadding()
     )
 }
