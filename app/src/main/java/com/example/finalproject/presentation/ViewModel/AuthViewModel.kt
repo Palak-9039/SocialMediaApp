@@ -3,37 +3,46 @@ package com.example.finalproject.presentation.ViewModel
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
-import com.example.finalproject.data.local.SharedPref
+import androidx.lifecycle.viewModelScope
+import com.example.finalproject.Util.Resource
+import com.example.finalproject.Util.SharedPrefsManager
+import com.example.finalproject.domain.Repository.AuthRepository
+import com.example.finalproject.domain.Repository.MediaRepository
 import com.example.finalproject.domain.model.User
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
 import com.onesignal.OneSignal
 import com.onesignal.OneSignal.OSExternalUserIdUpdateCompletionHandler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class AuthViewModel @Inject constructor() : ViewModel() {
+class AuthViewModel @Inject constructor(
+    private val authRepository: AuthRepository,
+    private val mediaRepository: MediaRepository,
+    private val sharedPrefs: SharedPrefsManager
+) : ViewModel() {
     private val auth = FirebaseAuth.getInstance()
     private val database = FirebaseDatabase.getInstance()
 
     private val userRef = database.getReference("users")
 
-    private val _firebaseUser = MutableLiveData<FirebaseUser?>()
-    var firebaseUser: LiveData<FirebaseUser?> = _firebaseUser
+    private val _firebaseUser = MutableStateFlow<FirebaseUser?>(null)
+    var firebaseUser: StateFlow<FirebaseUser?> = _firebaseUser.asStateFlow()
 
-    private var _error = MutableLiveData<String>()
-    var error: LiveData<String> = _error
+    private var _error = MutableStateFlow<String?>(null)
+    var error: StateFlow<String?> = _error.asStateFlow()
 
-    private val _isLoading = MutableLiveData<Boolean>()
-    val isLoading: LiveData<Boolean> = _isLoading
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     init {
         setupAuthStateListener()
@@ -46,66 +55,61 @@ class AuthViewModel @Inject constructor() : ViewModel() {
         auth.addAuthStateListener(authStateListener)
     }
 
-    fun login(email: String, password: String, context: Context) {
-        _isLoading.postValue(true)
-        auth.signInWithEmailAndPassword(email, password)
-            .addOnCompleteListener {
-                _isLoading.value = false
-                if (it.isSuccessful) {
-                    _firebaseUser.value = auth.currentUser
-                    getData(auth.currentUser!!.uid, context)
-                    if (_firebaseUser != null) {
-                        onUserLoggedIn(_firebaseUser.value!!.uid)
+    fun login(email: String, password: String) {
+        authRepository.login(email, password).onEach { result ->
+            when (result) {
+                is Resource.Loading -> {
+                    _isLoading.value = true
+                }
+
+                is Resource.Success -> {
+                    // Login Auth successful
+                    _firebaseUser.value = result.data
+
+                    // Now triggering the data fetch using the UID
+                    result.data?.uid?.let { uid ->
+                        fetchUserData(uid)
+                        onUserLoggedIn(uid)
                     }
-                } else {
-                    _error.value = it.exception?.message ?: "Login failed"
-                    Log.e("AuthViewModel", "Login failed: ${it.exception?.message}")
+                }
+
+                is Resource.Error -> {
+                    _isLoading.value = false
+                    _error.value = result.message ?: "An error occurred"
                 }
             }
+        }.launchIn(viewModelScope)
     }
 
-    private fun getData(uid: String, context: Context) {
-        _isLoading.postValue(true)
+    private fun fetchUserData(uid: String) {
+        authRepository.getUserData(uid).onEach { result ->
+            when (result) {
+                is Resource.Loading -> {
+                    _isLoading.value = true
+                }
 
-        userRef.child(uid)
-            .addListenerForSingleValueEvent(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    _isLoading.postValue(false)
-
-                    if (snapshot.exists()) {
-                        var data = snapshot.getValue(User::class.java)
-
-                        if (data != null) {
-                            SharedPref.storeData(
-                                data!!.name,
-                                data!!.userName,
-                                data!!.email,
-                                uid,
-                                data!!.imageUrl,
-                                context
-                            )
-                            Log.d(
-                                "AuthViewModel",
-                                "User data retrieved and stored successfully: $uid"
-                            )
-                        } else {
-                            Log.e("AuthRepository", "User data is null for user: $uid")
-                            _error.value = "User data is null"
-                        }
-                    } else {
-                        Log.e("AuthRepository", "User data does not exist for user: $uid")
-                        _error.value = "User data does not exist"
+                is Resource.Success -> {
+                    _isLoading.value = false
+                    result.data?.let { user ->
+                        Log.d("AuthViewModel", "User Data: ${user.name}")
+                        sharedPrefs.storeData(
+                            name = user.name,
+                            userName = user.userName,
+                            email = user.email,
+                            uid = user.uid ?: return@let,
+                            imageUrl = user.imageUrl
+                        )
+                        Log.d("AuthViewModel", "User data synced locally")
                     }
                 }
 
-                override fun onCancelled(error: DatabaseError) {
-                    _isLoading.postValue(false)
-
-                    _error.value = error.message
-                    Log.e("AuthViewModel", "Failed to get user data: ${error.message}")
+                is Resource.Error -> {
+                    _isLoading.value = false
+                    _error.value = result.message
                 }
+            }
 
-            })
+        }.launchIn(viewModelScope)
     }
 
     fun register(
@@ -113,65 +117,78 @@ class AuthViewModel @Inject constructor() : ViewModel() {
         password: String,
         name: String,
         userName: String,
-        imageUrl: String?,
-        context: Context
+        imageUrl: String?
     ) {
 
-        _isLoading.value = true
-        auth.createUserWithEmailAndPassword(email, password)
-            .addOnCompleteListener {
-                println("register funciton mein aaya")
-                _isLoading.value = false
-                if (it.isSuccessful) {
-                    _firebaseUser.postValue(auth.currentUser)
-                    saveData(
-                        email,
-                        password,
-                        name,
-                        userName,
-                        auth.currentUser?.uid,
-                        imageUrl,
-                        context
-                    )
-                    if (_firebaseUser != null) {
-                        onUserLoggedIn(_firebaseUser.value!!.uid)
+        val userObject = User(
+            name = name,
+            userName = userName,
+            email = email,
+            imageUrl = imageUrl
+        )
+        authRepository.register(email, password, userObject).onEach { result ->
+            when (result) {
+                is Resource.Loading -> {
+                    _isLoading.value = true
+                }
+
+                is Resource.Success -> {
+                    _isLoading.value = false
+                    _firebaseUser.value = result.data
+
+                    result.data?.uid?.let { uid ->
+                        // save to shared preferences locally
+                        sharedPrefs.storeData(name, userName, email, uid, imageUrl)
+
+                        //handle onesignal
+                        onUserLoggedIn(uid)
+
                     }
-                } else {
-                    _error.value = it.exception?.message ?: "Registration failed"
-                    Log.e("AuthViewModel", "Registration failed: ${it.exception?.message}")
+                }
+
+                is Resource.Error -> {
+                    _isLoading.value = false
+                    _error.value = result.message
                 }
             }
+
+        }.launchIn(viewModelScope)
     }
 
-    private fun saveData(
+
+    fun registerWithImage(
         email: String,
-        password: String,
+        pass: String,
         name: String,
         userName: String,
-        uid: String?,
-        imageUrl: String?,
-        context: Context
+        imageUri: android.net.Uri
     ) {
-        _isLoading.postValue(true)
+        viewModelScope.launch {
+            _isLoading.value = false
+            _error.value = null
 
-        val userObject = User(name, userName, email, password, uid, imageUrl)
+            // first Upload the image
+            val uploadResult = mediaRepository.uploadImage(imageUri)
 
-        userRef.child(uid!!).setValue(userObject)
-            .addOnSuccessListener {
-                _isLoading.postValue(false)
+            when (uploadResult) {
+                is Resource.Loading -> {
+                    _isLoading.value = true
+                }
 
-                SharedPref.storeData(name, userName, email, uid, imageUrl, context)
-                Log.d("AuthViewModel", "User data saved successfully for user: $uid")
+                is Resource.Success -> {
+                    val uploadedUrl = uploadResult.data
+                    register(email, pass, name, userName, uploadedUrl)
+                }
+
+                is Resource.Error -> {
+                    _isLoading.value = false
+                    _error.value = uploadResult.message ?: "Image upload failed"
+                }
             }
-            .addOnFailureListener { exception ->
-                _isLoading.postValue(false)
-
-                _error.value = exception.message ?: "Failed to save user data"
-                Log.e("AuthViewModel", "Failed to save user data: ${exception.message}")
-            }
+        }
     }
 
-    fun saveOneSignalIdToDatabase(userId: String, oneSignalId: String) {
+    private fun saveOneSignalIdToDatabase(userId: String, oneSignalId: String) {
         val db = FirebaseDatabase.getInstance()
         val userRef = db.getReference("users").child(userId)
         userRef.child("oneSignalId").setValue(oneSignalId)
@@ -183,7 +200,7 @@ class AuthViewModel @Inject constructor() : ViewModel() {
             }
     }
 
-    fun onUserLoggedIn(userId: String) {
+    private fun onUserLoggedIn(userId: String) {
         OneSignal.getDeviceState()?.userId?.let { oneSignalId ->
             Log.d("OneSignal", "OneSignal ID: $oneSignalId")
             OneSignal.setExternalUserId(userId) // This is the key line!
@@ -201,7 +218,7 @@ class AuthViewModel @Inject constructor() : ViewModel() {
                 Log.i("OneSignal", "Successfully removed external user ID: $results")
                 // Now, sign out of Firebase Authentication
                 auth.signOut()
-                _firebaseUser.postValue(null)
+                _firebaseUser.value = null
                 Log.d("OneSignal", "Firebase logout called")
 
                 // Remove the onesignal id from the database
@@ -216,18 +233,21 @@ class AuthViewModel @Inject constructor() : ViewModel() {
         })
     }
 
-    fun resetPassword(email:String,context: Context){
+    fun resetPassword(email: String, context: Context) {
 
 
         FirebaseAuth.getInstance()
             .sendPasswordResetEmail(email)
-            .addOnCompleteListener{
-                task ->
-                if(task.isSuccessful){
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
                     Toast.makeText(context, "Password reset email sent", Toast.LENGTH_SHORT).show()
-                    Log.d("password update","email sent to ${email}")
-                }else{
-                    Toast.makeText(context, "Failed to send reset email: ${task.exception?.message}", Toast.LENGTH_LONG).show()
+                    Log.d("password update", "email sent to ${email}")
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Failed to send reset email: ${task.exception?.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
     }

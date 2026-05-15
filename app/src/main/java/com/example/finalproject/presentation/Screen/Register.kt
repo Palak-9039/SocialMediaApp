@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,10 +44,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.rememberAsyncImagePainter
-import com.example.finalproject.BuildConfig
-import com.example.finalproject.data.remote.ImageUploading.uploadImageToCloudinary
 import com.example.finalproject.R
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.AuthViewModel
@@ -66,10 +64,10 @@ fun register(navController: NavController, authViewModel: AuthViewModel) {
         var name by remember { mutableStateOf("") }
         var imageRef by remember { mutableStateOf<Uri?>(null) }
         var context = LocalContext.current
-        val firebaseUser by authViewModel.firebaseUser.observeAsState(null)
-        val error by authViewModel.error.observeAsState()
+        val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle(null)
+        val error by authViewModel.error.collectAsStateWithLifecycle()
 
-        val isLoading by authViewModel.isLoading.observeAsState(false)
+        val isLoading by authViewModel.isLoading.collectAsStateWithLifecycle(false)
 
 
 
@@ -116,7 +114,8 @@ fun register(navController: NavController, authViewModel: AuthViewModel) {
                 launcher.launch("image/*")
             } else {
                 println("Permission denied") // Debugging log
-                Toast.makeText(context, "Permission required to select image", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Permission required to select image", Toast.LENGTH_LONG)
+                    .show()
             }
         }
 
@@ -209,29 +208,13 @@ fun register(navController: NavController, authViewModel: AuthViewModel) {
                     Toast.makeText(context, "Fill all the fields", Toast.LENGTH_LONG).show()
                 } else {
                     println("Final Image URI before upload: $imageRef") // Debugging log
-                    if (imageRef != null) {
-                        uploadImageToCloudinary(
-                            context,
-                            imageRef!!,
-                            BuildConfig.CLOUDINARY_API_KEY,
-                            BuildConfig.CLOUDINARY_API_SECRET,
-                            BuildConfig.CLOUDINARY_UPLOAD_PRESET
-                        ) { url ->
-                            if (url != null) {
-                                println("Image uploaded successfully: $url") // Debugging log
-                                authViewModel.register(
-                                    email,
-                                    password,
-                                    name,
-                                    userName,
-                                    url,
-                                    context
-                                )
-                            } else {
-                                println("Image upload failed") // Debugging log
-                            }
-                        }
-                    }
+                    authViewModel.registerWithImage(
+                        email = email,
+                        pass = password,
+                        name = name,
+                        userName = userName,
+                        imageUri = imageRef!!
+                    )
                 }
 
             }) {

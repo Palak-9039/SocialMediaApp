@@ -1,16 +1,14 @@
 package com.example.finalproject.presentation.ViewModel
 
-import com.example.finalproject.Util.SharedPrefsManager
 import android.net.Uri
 import android.util.Log
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.finalproject.Util.NotificationHelper
 import com.example.finalproject.Util.Resource
+import com.example.finalproject.Util.SharedPrefsManager
 import com.example.finalproject.domain.Repository.InteractionRepository
 import com.example.finalproject.domain.Repository.PostRepository
 import com.example.finalproject.domain.Repository.UserRepository
@@ -19,8 +17,6 @@ import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.ChildEventListener
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,13 +29,13 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ThreadViewModel @Inject constructor(
-    private val interactionRepo : InteractionRepository,
+    private val interactionRepo: InteractionRepository,
     private val postRepository: PostRepository,
-    private val userRepository : UserRepository,
+    private val userRepository: UserRepository,
     private val sharedPrefs: SharedPrefsManager,
-    private val notificationHelper : NotificationHelper
+    private val notificationHelper: NotificationHelper
 ) : ViewModel() {
-   //after changes
+    //after changes
     private val _postDetail = MutableStateFlow<Resource<PostData>>(Resource.Loading())
     val postDetail = _postDetail.asStateFlow()
 
@@ -51,8 +47,8 @@ class ThreadViewModel @Inject constructor(
 
 
     var db = FirebaseDatabase.getInstance()
-    var threadRef = db.getReference("threads")
-    var userRef = db.getReference("users")
+    private var threadRef = db.getReference("threads")
+    private var userRef = db.getReference("users")
 
 
     private var _isLoading = MutableLiveData<Boolean>()
@@ -68,8 +64,7 @@ class ThreadViewModel @Inject constructor(
     private var currentThreadId: String? = null
 
 
-
-    fun getPostDetails(postId: String){
+    fun getPostDetails(postId: String) {
         viewModelScope.launch {
             postRepository.getThreadData(postId).collect { result ->
                 _postDetail.value = result
@@ -77,7 +72,7 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
-    fun saveThread(imageUrl: Uri?, caption : String) {
+    fun saveThread(imageUrl: Uri?, caption: String) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
 
         viewModelScope.launch {
@@ -106,7 +101,7 @@ class ThreadViewModel @Inject constructor(
         viewModelScope.launch {
             postRepository.observeNewThreads().collect { thread ->
                 val lastNotifiedTimestamp = sharedPrefs.getLastNotifiedTimestamp()
-                val threadId = thread.threadId?:return@collect
+                val threadId = thread.threadId ?: return@collect
                 val userId = thread.uid ?: return@collect
                 // Filter Logic
                 if (thread.timestamp <= lastNotifiedTimestamp) return@collect
@@ -134,61 +129,69 @@ class ThreadViewModel @Inject constructor(
 
 
     //Comment feature related functions
-    fun addComment(threadId: String, commentText : String){
+    fun addComment(threadId: String, commentText: String) {
         if (commentText.isBlank()) return // Don't post empty comments
         viewModelScope.launch(Dispatchers.IO) {
-            val result = interactionRepo.addComment(threadId,commentText)
+            val result = interactionRepo.addComment(threadId, commentText)
 
-            when(result){
+            when (result) {
                 is Resource.Success -> {
                     Log.d("AddComment", "Successfully posted")
                 }
+
                 is Resource.Error -> {
                     Log.d("AddComment", "Error: ${result.message}")
                 }
+
                 else -> {}
             }
         }
 
     }
+
     private var commentListener: ValueEventListener? = null
-    fun fetchComments(threadId : String){
+    fun fetchComments(threadId: String) {
         viewModelScope.launch {
-            interactionRepo.fetchComments(threadId).collect{result ->
+            interactionRepo.fetchComments(threadId).collect { result ->
                 _commentsState.value = result
             }
         }
     } // repo done
-    fun sendCommentNotification(threadId: String,commentData: CommentData){
-        viewModelScope.launch (Dispatchers.IO){
+
+    fun sendCommentNotification(threadId: String, commentData: CommentData) {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
                 val threadSnapshot = threadRef.child(threadId).get().await()
-                val threadData = threadSnapshot.getValue(PostData::class.java)?:return@launch
+                val threadData = threadSnapshot.getValue(PostData::class.java) ?: return@launch
 
                 val threadOwnerId = threadData.uid
 
-                if(commentData.userId == threadOwnerId){
-                    Log.d("Notification", "User commented on their own thread, no notification sent.")
+                if (commentData.userId == threadOwnerId) {
+                    Log.d(
+                        "Notification",
+                        "User commented on their own thread, no notification sent."
+                    )
                     return@launch
                 }
 
                 val commenterUsername = commentData.userName ?: "Someone"
 
                 val threadOwnerUserSnapshot = userRef.child(threadOwnerId!!).get().await()
-                val threadOwnerOnesignalId = threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
+                val threadOwnerOnesignalId =
+                    threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
 
-                if(threadOwnerOnesignalId != null){
+                if (threadOwnerOnesignalId != null) {
                     notificationHelper.sendNotification(
                         title = "New Comment",
                         message = "$commenterUsername commented on your thread!",
                         playerId = threadOwnerOnesignalId
                     )
-                }else{
+                } else {
                     Log.e("Notification", "Thread owner's OneSignal ID not found.")
                 }
 
 
-            }catch (e : Exception){
+            } catch (e: Exception) {
                 Log.e("Comments", "Error sending notification: ${e.message}")
             }
         }
@@ -199,17 +202,20 @@ class ThreadViewModel @Inject constructor(
         viewModelScope.launch {
             val result = interactionRepo.toggleLike(threadId)
 
-            when(result){
+            when (result) {
                 is Resource.Success -> {
                     // trigger notification
                 }
+
                 is Resource.Error -> {
                     Log.e("LikeError", result.message.toString())
                 }
+
                 else -> {}
             }
         }
     }
+
     private fun sendLikeNotification(threadData: PostData, likerUserId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -223,11 +229,13 @@ class ThreadViewModel @Inject constructor(
 
                 // Get the liker's username
                 val likerUserSnapshot = userRef.child(likerUserId).get().await()
-                val likerUsername = likerUserSnapshot.getValue(User::class.java)?.userName ?: "Someone"
+                val likerUsername =
+                    likerUserSnapshot.getValue(User::class.java)?.userName ?: "Someone"
 
                 // Get the thread owner's OneSignal Player ID
                 val threadOwnerUserSnapshot = userRef.child(threadOwnerId!!).get().await()
-                val threadOwnerPlayerId = threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
+                val threadOwnerPlayerId =
+                    threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
 
                 if (threadOwnerPlayerId != null) {
                     // Send the notification

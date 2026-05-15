@@ -74,13 +74,16 @@ fun Profile(
     userViewModel: UserViewModel
 ) {
 
-    val firebaseUser by authViewModel.firebaseUser.observeAsState(null)
+    val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle(null)
     val allThreads by threadViewModel.threads.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
 
     val user by userViewModel.userData.observeAsState()
     val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
+
+    val followerList by userViewModel.followersList.observeAsState(emptyList())
+    val followingList by userViewModel.followingList.observeAsState(emptyList())
 
 
     //Redirecting if not logged in
@@ -153,8 +156,8 @@ fun Profile(
                         ProfileHeader(
                             imageUrl = it.imageUrl ?: "",
                             name = it.name,
-                            followerCount = 23,
-                            followingCount = 23
+                            followerCount = followerList.size,
+                            followingCount = followingList.size
                         )
                     }
                 }

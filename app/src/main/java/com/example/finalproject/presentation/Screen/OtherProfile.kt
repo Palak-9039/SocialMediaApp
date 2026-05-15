@@ -49,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -146,7 +147,7 @@ fun OtherProfileHeader(
     userViewModel: UserViewModel,
     user: User
 ) {
-    val firebaseUser by authViewModel.firebaseUser.observeAsState()
+    val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle()
     val followerList by userViewModel.followersList.observeAsState(emptyList())
     val followingList by userViewModel.followingList.observeAsState(emptyList())
     val currentId = FirebaseAuth.getInstance().currentUser?.uid
