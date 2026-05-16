@@ -42,19 +42,23 @@ fun splash(
     navController: NavController,
     authViewModel: AuthViewModel,
 ) {
-    val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle(null)
     var startAnimation by remember { mutableStateOf(false) }
 
     LaunchedEffect(key1 = true) {
         startAnimation = true
         delay(2500) // Duration the splash stays on screen
 
-        // Navigate based on Auth state
-        if (firebaseUser != null) {
+
+        // Strict verification routing
+        if (authViewModel.isUserFullyLoggedIn()) {
             navController.navigate(Screens.Home.route) {
                 popUpTo(Screens.Splash.route) { inclusive = true }
             }
         } else {
+            if (authViewModel.isUserLoggedIn) {
+                authViewModel.signOut()
+            }
+
             navController.navigate(Screens.SignIn.route) {
                 popUpTo(Screens.Splash.route) { inclusive = true }
             }

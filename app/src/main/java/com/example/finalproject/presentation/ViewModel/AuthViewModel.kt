@@ -44,6 +44,9 @@ class AuthViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    val isUserLoggedIn: Boolean
+        get() = authRepository.currentUser != null
+
     init {
         setupAuthStateListener()
     }
@@ -54,6 +57,14 @@ class AuthViewModel @Inject constructor(
         }
         auth.addAuthStateListener(authStateListener)
     }
+
+    fun isUserFullyLoggedIn(): Boolean {
+        val hasFirebaseSession = authRepository.currentUser != null
+        val hasLocalData = sharedPrefs.getName().isNotEmpty()
+
+        return hasFirebaseSession && hasLocalData
+    }
+
 
     fun login(email: String, password: String) {
         authRepository.login(email, password).onEach { result ->
@@ -112,7 +123,7 @@ class AuthViewModel @Inject constructor(
         }.launchIn(viewModelScope)
     }
 
-    fun register(
+    private fun register(
         email: String,
         password: String,
         name: String,
