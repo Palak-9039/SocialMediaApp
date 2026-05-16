@@ -125,7 +125,7 @@ fun Profile(
                 DrawerContent(
                     onLogoutClick = {
                         scope.launch { drawerState.close() }
-                        authViewModel.SignOut()
+                        authViewModel.signOut()
                     },
                     onProfileSettingsClick = {
                         scope.launch { drawerState.close() }

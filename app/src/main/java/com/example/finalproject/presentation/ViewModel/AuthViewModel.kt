@@ -209,7 +209,7 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun SignOut() {
+    fun signOut() {
 
         val userId = auth.currentUser?.uid
 
