@@ -14,7 +14,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.database.FirebaseDatabase
 import com.onesignal.OneSignal
-import com.onesignal.OneSignal.OSExternalUserIdUpdateCompletionHandler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +42,9 @@ class AuthViewModel @Inject constructor(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _logoutState = MutableStateFlow<Resource<Unit>?>(null)
+    val logoutState  = _logoutState.asStateFlow()
 
     val isUserLoggedIn: Boolean
         get() = authRepository.currentUser != null
@@ -221,27 +223,36 @@ class AuthViewModel @Inject constructor(
     }
 
     fun signOut() {
+        authRepository.logout().onEach { result ->
+            when (result) {
+                is Resource.Loading -> {
+                    _isLoading.value = true
+                }
 
-        val userId = auth.currentUser?.uid
+                is Resource.Success -> {
+                    _isLoading.value = false
 
-        OneSignal.removeExternalUserId(object : OSExternalUserIdUpdateCompletionHandler {
-            override fun onSuccess(results: org.json.JSONObject) {
-                Log.i("OneSignal", "Successfully removed external user ID: $results")
-                // Now, sign out of Firebase Authentication
-                auth.signOut()
-                _firebaseUser.value = null
-                Log.d("OneSignal", "Firebase logout called")
+                    // Wipes local session data completely
+                    sharedPrefs.clearAll()
 
-                // Remove the onesignal id from the database
-                if (userId != null) {
-                    removeOneSignalIdFromDatabase(userId)
+                    // This updates the StateFlow which kicks the UI back to the SignIn screen
+                    _firebaseUser.value = null
+                    Log.d("AuthViewModel", "Logout successful, local storage cleared.")
+
+                    _logoutState.value = Resource.Success(Unit)
+                }
+
+                is Resource.Error -> {
+                    _isLoading.value = false
+                    _error.value = result.message ?: "Logout failed"
                 }
             }
+        }.launchIn(viewModelScope)
+    }
 
-            override fun onFailure(error: OneSignal.ExternalIdError) {
-                Log.e("OneSignal", "Failed to remove external user ID: ${error.message}")
-            }
-        })
+
+    fun resetLogoutState() {
+        _logoutState.value = null
     }
 
     fun resetPassword(email: String, context: Context) {
@@ -263,16 +274,4 @@ class AuthViewModel @Inject constructor(
             }
     }
 
-
-    fun removeOneSignalIdFromDatabase(userId: String) {
-        val db = FirebaseDatabase.getInstance()
-        val userRef = db.getReference("users").child(userId)
-        userRef.child("oneSignalId").removeValue()
-            .addOnSuccessListener {
-                Log.d("OneSignal", "OneSignal ID removed from database for user: $userId")
-            }
-            .addOnFailureListener { e ->
-                Log.e("OneSignal", "Failed to remove OneSignal ID from database", e)
-            }
-    }
 }

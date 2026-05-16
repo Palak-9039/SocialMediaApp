@@ -74,6 +74,7 @@ fun Profile(
     userViewModel: UserViewModel
 ) {
 
+    val logoutState by authViewModel.logoutState.collectAsStateWithLifecycle()
     val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle(null)
     val allThreads by threadViewModel.threads.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -86,16 +87,17 @@ fun Profile(
     val followingList by userViewModel.followingList.observeAsState(emptyList())
 
 
-    //Redirecting if not logged in
-    LaunchedEffect(firebaseUser) {
-        if (firebaseUser == null) {
+    LaunchedEffect(logoutState) {
+        if (logoutState is Resource.Success) {
             navController.navigate(Screens.SignIn.route) {
-                popUpTo(Screens.Splash.route) { inclusive = true }
+                // Wiping the backstack clean so pressing back won't re-enter the app
+                popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
+            // Resetting the state machine flag so it doesn't execute again on recomposition
+            authViewModel.resetLogoutState()
         }
     }
-
 
 
     LaunchedEffect(userId) {
@@ -125,6 +127,7 @@ fun Profile(
                 DrawerContent(
                     onLogoutClick = {
                         scope.launch { drawerState.close() }
+                        userViewModel.clearAllListeners()
                         authViewModel.signOut()
                     },
                     onProfileSettingsClick = {

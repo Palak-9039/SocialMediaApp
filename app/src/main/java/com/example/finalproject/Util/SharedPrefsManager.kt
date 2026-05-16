@@ -55,4 +55,8 @@ class SharedPrefsManager @Inject constructor(
     fun getEmail(): String = pref.getString("email", "") ?: ""
     fun getImage(): String = pref.getString("imageUrl", "") ?: ""
     fun getUid(): String = pref.getString("uid","") ?: ""
+
+    fun clearAll(){
+        pref.edit().clear().apply()
+    }
 }

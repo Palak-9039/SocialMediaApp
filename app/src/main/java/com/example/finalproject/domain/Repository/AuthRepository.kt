@@ -10,6 +10,6 @@ interface AuthRepository {
     fun getUserData(uid: String): Flow<Resource<User>>
     fun login(email: String, password: String): Flow<Resource<FirebaseUser>>
     fun register(email: String, password: String, user: User): Flow<Resource<FirebaseUser>>
-    fun logout(): Flow<Result<Unit>>
+    fun logout(): Flow<Resource<Unit>>
     fun resetPassword(email: String): Flow<Result<Unit>>
 }

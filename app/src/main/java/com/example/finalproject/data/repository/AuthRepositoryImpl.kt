@@ -1,5 +1,6 @@
 package com.example.finalproject.data.repository
 
+import android.util.Log
 import com.example.finalproject.Util.Resource
 import com.example.finalproject.di.UsersReference
 import com.example.finalproject.domain.Repository.AuthRepository
@@ -11,12 +12,17 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import com.onesignal.OneSignal
+import com.onesignal.OneSignal.OSExternalUserIdUpdateCompletionHandler
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
+import org.json.JSONObject
 import javax.inject.Inject
+import kotlin.coroutines.resume
 
 class AuthRepositoryImpl @Inject constructor(
     @UsersReference private val userRef: DatabaseReference,
@@ -96,8 +102,44 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun logout(): Flow<Result<Unit>> {
-        TODO("Not yet implemented")
+    override fun logout(): Flow<Resource<Unit>> = flow {
+
+        emit(Resource.Loading())
+
+        try {
+            val userId = auth.currentUser?.uid
+
+            // Remove OneSignal External User ID sequentially
+            if (userId != null) {
+                val isOnesignalRemoved = suspendCancellableCoroutine<Boolean> { continuation ->
+                    OneSignal.removeExternalUserId(object :
+                        OSExternalUserIdUpdateCompletionHandler {
+                        override fun onSuccess(results: JSONObject?) {
+                            continuation.resume(true)
+                        }
+
+                        override fun onFailure(error: OneSignal.ExternalIdError?) {
+                            // Even if notification detachment fails, we log it but don't crash the logout process
+                            Log.e("AuthRepository", "OneSignal removal failed: ${error?.message}")
+                            continuation.resume(false)
+                        }
+
+                    })
+                }
+                // Remove the OneSignal ID node from Firebase Database
+                if (isOnesignalRemoved) {
+                    userRef.child(userId).child("oneSignalId").removeValue().await()
+                    Log.d("AuthRepository", "OneSignal ID removed from Realtime DB")
+                }
+            }
+
+            // Sign out from Firebase Auth
+            auth.signOut()
+
+            emit(Resource.Success(Unit))
+        } catch (e: Exception) {
+            emit(Resource.Error(e.message ?: "An error occurred during logout"))
+        }
     }
 
     override fun resetPassword(email: String): Flow<Result<Unit>> {

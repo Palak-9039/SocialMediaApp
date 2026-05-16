@@ -27,6 +27,9 @@
         var firestore = Firebase.firestore
 
 
+        private var followersListenerRegistration: com.google.firebase.firestore.ListenerRegistration? = null
+        private var activeUserId: String? = null
+
         private val _userData = MutableLiveData<User>()
         val userData: LiveData<User> = _userData
 
@@ -43,9 +46,10 @@
         private var userListener : ValueEventListener? = null
 
         fun listenToUser(userId : String,context: Context){
+            activeUserId = userId
             userListener?.let { users.child(userId).removeEventListener(it)}
 
-            userListener = object : ValueEventListener{
+            userListener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val user = snapshot.getValue(User::class.java)
 
@@ -55,22 +59,12 @@
                 }
 
                 override fun onCancelled(error: DatabaseError) {
-                    Log.e("UserViewModel", "Error: ${error.message}")
+                    Log.w("UserViewModel", "User stream disconnected: ${error.message}")
                 }
             }
-
             users.child(userId).addValueEventListener(userListener as ValueEventListener)
 
         }
-
-        override fun onCleared() {
-            super.onCleared()
-            userListener?.let {
-                users.removeEventListener(it)
-            }
-        }
-
-
 
         fun fetchUser(userId: String) {
             _isLoading.value = true
@@ -165,10 +159,12 @@
 
         fun listenForNewFollowers(userId: String, context: Context) {
 
+            followersListenerRegistration?.remove()
+
             val userRef = firestore.collection("Followers").document(userId)
             var isInitialSnapshot = true
 
-            userRef.addSnapshotListener { snapshot, error ->
+           followersListenerRegistration =  userRef.addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null || !snapshot.exists()) {
                     Log.d("OneSignal", "Error listening for new followers: ${error?.message}")
                     return@addSnapshotListener
@@ -182,7 +178,7 @@
 
                 val followers = snapshot.data?.get("followers_id") as? List<String>
                 Log.e("onesignal", "followers : ${followers}")
-                if (followers == null || followers.isEmpty()) {
+                if (followers.isNullOrEmpty()) {
                     Log.d("OneSignal", "No followers found for user: $userId")
                     return@addSnapshotListener
                 }
@@ -225,5 +221,24 @@
             }
         }
 
+        fun clearAllListeners() {
+            // Clear Firebase Realtime DB
+            activeUserId?.let { userId ->
+                userListener?.let { listener ->
+                    users.child(userId).removeEventListener(listener)
+                }
+            }
+            userListener = null
 
+            // Clearing Firestore
+            followersListenerRegistration?.remove()
+            followersListenerRegistration = null
+
+            Log.d("UserViewModel", "All real-time user listeners successfully dismantled.")
+        }
+
+        override fun onCleared() {
+            super.onCleared()
+            clearAllListeners()
+        }
     }

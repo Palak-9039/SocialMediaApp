@@ -3,6 +3,7 @@ package com.example.finalproject.data.repository
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import com.example.finalproject.BuildConfig
 import com.example.finalproject.Util.Resource
@@ -138,7 +139,8 @@ class PostRepositoryImpl @Inject constructor(
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
 
             override fun onCancelled(error: DatabaseError) {
-               close(error.toException())
+                Log.w("PostRepository", "Database stream cancelled: ${error.message}")
+                close()
             }
         }
         threadRef.addChildEventListener(listener)
