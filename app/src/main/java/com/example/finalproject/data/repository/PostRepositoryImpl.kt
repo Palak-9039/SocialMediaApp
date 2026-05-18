@@ -1,14 +1,10 @@
 package com.example.finalproject.data.repository
 
-import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.example.finalproject.BuildConfig
 import com.example.finalproject.Util.Resource
-import com.example.finalproject.data.remote.api.CloudinaryApi
-import com.example.finalproject.data.remote.ImageUploading.generateSignature
 import com.example.finalproject.di.ThreadsReference
 import com.example.finalproject.domain.Repository.MediaRepository
 import com.example.finalproject.domain.Repository.PostRepository
@@ -17,8 +13,6 @@ import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
-import com.google.firebase.firestore.FirebaseFirestore
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -26,20 +20,13 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 class PostRepositoryImpl @Inject constructor(
-    private val mediaRepository : MediaRepository,
+    private val mediaRepository: MediaRepository,
     @ThreadsReference private val threadRef: DatabaseReference,
 ) : PostRepository {
 
@@ -92,13 +79,14 @@ class PostRepositoryImpl @Inject constructor(
     }.flowOn(Dispatchers.IO)
 
     override fun fetchThreads(uid: String): Flow<Resource<List<PostData>>> = flow {
-        emit(Resource.Loading()) // loading
+        emit(Resource.Loading())
         try {
             // Query Firebase and wait for the result
-            val snapshot = threadRef.orderByChild("uid") // Ensure this matches your ThreadData field
-                .equalTo(uid)
-                .get()
-                .await()
+            val snapshot =
+                threadRef.orderByChild("uid")
+                    .equalTo(uid)
+                    .get()
+                    .await()
 
             val resultList = snapshot.children.reversed().mapNotNull {
                 it.getValue(PostData::class.java)
@@ -112,18 +100,22 @@ class PostRepositoryImpl @Inject constructor(
 
 
     override fun getThreadData(threadId: String): Flow<Resource<PostData>> = flow {
-        emit(Resource.Loading()) // telling ui we are loading
-        try{
+        emit(Resource.Loading())
+        try {
             val snapshot = threadRef.child(threadId).get().await()
             val threadData = snapshot.getValue(PostData::class.java)
 
-            if(threadData != null){
+            if (threadData != null) {
                 emit(Resource.Success(threadData))
-            }else{
+            } else {
                 emit(Resource.Error("Thread not found"))
             }
-        }catch (e : Exception){
-            emit(Resource.Error(e.localizedMessage ?: "An unexpected error occurred")) // handling error
+        } catch (e: Exception) {
+            emit(
+                Resource.Error(
+                    e.localizedMessage ?: "An unexpected error occurred"
+                )
+            )
         }
     }
 
@@ -132,6 +124,7 @@ class PostRepositoryImpl @Inject constructor(
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                 snapshot.getValue(PostData::class.java)?.let { trySend(it) }
             }
+
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
 
             override fun onChildRemoved(snapshot: DataSnapshot) {}
@@ -144,7 +137,7 @@ class PostRepositoryImpl @Inject constructor(
             }
         }
         threadRef.addChildEventListener(listener)
-        awaitClose{threadRef.removeEventListener(listener)}
+        awaitClose { threadRef.removeEventListener(listener) }
     }
 
 

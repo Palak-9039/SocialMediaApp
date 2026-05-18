@@ -74,7 +74,6 @@ fun Profile(
     userViewModel: UserViewModel
 ) {
 
-    val logoutState by authViewModel.logoutState.collectAsStateWithLifecycle()
     val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle(null)
     val allThreads by threadViewModel.threads.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -87,15 +86,18 @@ fun Profile(
     val followingList by userViewModel.followingList.observeAsState(emptyList())
 
 
-    LaunchedEffect(logoutState) {
-        if (logoutState is Resource.Success) {
+    LaunchedEffect(firebaseUser) {
+        if (firebaseUser == null) {
+            // 1. Instantly kill the background listeners while we are still on this frame
+            userViewModel.clearAllListeners()
+            threadViewModel.clearThreadListeners()
+
+            // 2. Drive the user straight to the SignIn screen
             navController.navigate(Screens.SignIn.route) {
-                // Wiping the backstack clean so pressing back won't re-enter the app
+                // Wipes out the entire backstack cleanly up to the new root
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
-            // Resetting the state machine flag so it doesn't execute again on recomposition
-            authViewModel.resetLogoutState()
         }
     }
 
@@ -127,7 +129,10 @@ fun Profile(
                 DrawerContent(
                     onLogoutClick = {
                         scope.launch { drawerState.close() }
+                        // breaking the pipelines while the auth token is still valid
+                        threadViewModel.clearThreadListeners()
                         userViewModel.clearAllListeners()
+                        // signing out
                         authViewModel.signOut()
                     },
                     onProfileSettingsClick = {

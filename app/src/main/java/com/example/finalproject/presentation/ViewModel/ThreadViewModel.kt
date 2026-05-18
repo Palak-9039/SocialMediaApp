@@ -21,6 +21,7 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -35,6 +36,9 @@ class ThreadViewModel @Inject constructor(
     private val sharedPrefs: SharedPrefsManager,
     private val notificationHelper: NotificationHelper
 ) : ViewModel() {
+
+    private var newThreadsJob: Job? = null
+
     //after changes
     private val _postDetail = MutableStateFlow<Resource<PostData>>(Resource.Loading())
     val postDetail = _postDetail.asStateFlow()
@@ -98,7 +102,10 @@ class ThreadViewModel @Inject constructor(
 
     // Listening for new threads for notifications
     fun listenForNewThreads() {
-        viewModelScope.launch {
+        newThreadsJob?.cancel()
+
+
+        newThreadsJob = viewModelScope.launch {
             postRepository.observeNewThreads().collect { thread ->
                 val lastNotifiedTimestamp = sharedPrefs.getLastNotifiedTimestamp()
                 val threadId = thread.threadId ?: return@collect
@@ -111,9 +118,6 @@ class ThreadViewModel @Inject constructor(
 
                 if (tokenResult is Resource.Success) {
                     tokenResult.data?.forEach { token ->
-                        // 77245553321` z j[30S/123
-                        // '+
-                        // 5589*+9jend Notification
                         notificationHelper.sendNotification(
                             title = "New Thread Posted!",
                             message = "Check out the latest thread!",
@@ -254,13 +258,22 @@ class ThreadViewModel @Inject constructor(
     }
 
 
+    fun clearThreadListeners() {
+        // Stopping the active coroutine collection immediately
+        newThreadsJob?.cancel()
+        newThreadsJob = null
+
+        // Cleaning up the other local listeners just to be safe
+        threadListener?.let { threadRef.removeEventListener(it) }
+        isListening = false
+
+        Log.d("ThreadViewModel", "All real-time thread pipelines manually dismantled.")
+    }
+
     override fun onCleared() {
         super.onCleared()
-        // Remove the listener when the ViewModel is cleared
-        if (threadListener != null) {
-            threadListener?.let { threadRef.removeEventListener(it) }
-            isListening = false
-        }
+        // Removing the listener when the ViewModel is cleared
+        clearThreadListeners()
 
         commentListener?.let {
             currentThreadId?.let { threadId ->
