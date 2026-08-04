@@ -82,29 +82,33 @@ dependencies {
     debugImplementation(libs.androidx.ui.test.manifest)
     implementation("androidx.navigation:navigation-compose:2.7.5")
 
-
+    // firebase dependencies
     implementation("com.google.firebase:firebase-messaging-ktx:23.3.1")
-
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-
     implementation(platform("com.google.firebase:firebase-firestore"))
     implementation(platform("com.google.firebase:firebase-auth"))
     implementation(platform("com.google.firebase:firebase-storage"))
     implementation(platform("com.google.firebase:firebase-database"))
+
+    // compose dependencies
     implementation("androidx.compose.runtime:runtime-livedata:1.7.6")
-
     implementation("androidx.compose.material:material-icons-extended:1.5.0")
+    implementation(platform("androidx.compose:compose-bom:2025.05.00"))
 
+
+    // retrofit for networking
     implementation ("com.squareup.retrofit2:retrofit:2.9.0")
     implementation ("com.squareup.retrofit2:converter-gson:2.9.0")
     implementation ("com.squareup.okhttp3:okhttp:4.10.0")
 
+    // coil dependencies
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
 
+    // Accompanist refresher
     implementation("com.google.accompanist:accompanist-swiperefresh:0.31.6-rc")
 
-
+    // Onesignal dependencies
     implementation ("com.onesignal:OneSignal:4.8.6")
 
 
@@ -112,7 +116,6 @@ dependencies {
     implementation("com.google.accompanist:accompanist-pager:0.33.2-alpha")
     implementation("com.google.accompanist:accompanist-pager-indicators:0.33.2-alpha")
 
-    implementation(platform("androidx.compose:compose-bom:2025.05.00"))
 
     // Dagger Hilt Core
     implementation("com.google.dagger:hilt-android:2.51.1")
