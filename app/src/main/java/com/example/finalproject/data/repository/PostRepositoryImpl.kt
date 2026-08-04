@@ -94,7 +94,7 @@ class PostRepositoryImpl @Inject constructor(
 
             emit(Resource.Success(resultList)) // Passing the list back
         } catch (e: Exception) {
-            emit(Resource.Error(e.localizedMessage ?: "Could not fetch threads")) // showing error
+            emit(Resource.Error(e.localizedMessage ?: "Could not fetch the threads")) // showing error
         }
     }.flowOn(Dispatchers.IO)
 
