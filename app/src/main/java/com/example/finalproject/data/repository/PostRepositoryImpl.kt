@@ -74,7 +74,7 @@ class PostRepositoryImpl @Inject constructor(
 
             emit(Resource.Success(true))
         } catch (e: Exception) {
-            emit(Resource.Error(e.localizedMessage ?: "Failed to save thread"))
+            emit(Resource.Error(e.localizedMessage ?: "Failed to save the thread"))
         }
     }.flowOn(Dispatchers.IO)
 
