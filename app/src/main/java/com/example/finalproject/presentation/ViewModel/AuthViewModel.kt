@@ -34,7 +34,7 @@ class AuthViewModel @Inject constructor(
 
     private val userRef = database.getReference("users")
 
-    private val _firebaseUser = MutableStateFlow<FirebaseUser?>(null)
+    private val _firebaseUser = MutableStateFlow<FirebaseUser?>(auth.currentUser)
     var firebaseUser: StateFlow<FirebaseUser?> = _firebaseUser.asStateFlow()
 
     private var _error = MutableStateFlow<String?>(null)

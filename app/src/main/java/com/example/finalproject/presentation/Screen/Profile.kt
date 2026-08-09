@@ -74,13 +74,13 @@ fun Profile(
     userViewModel: UserViewModel
 ) {
 
-    val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle(null)
+    val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle()
     val allThreads by threadViewModel.threads.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
 
     val user by userViewModel.userData.observeAsState()
-    val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
+    val userId = firebaseUser?.uid
 
     val followerList by userViewModel.followersList.observeAsState(emptyList())
     val followingList by userViewModel.followingList.observeAsState(emptyList())
@@ -88,6 +88,8 @@ fun Profile(
 
     LaunchedEffect(firebaseUser) {
         if (firebaseUser == null) {
+            println("firebaseUser is $firebaseUser")
+
             // 1. Instantly kill the background listeners while we are still on this frame
             userViewModel.clearAllListeners()
             threadViewModel.clearThreadListeners()
@@ -103,14 +105,17 @@ fun Profile(
 
 
     LaunchedEffect(userId) {
-        Log.d("ProfileScreen", "LaunchedEffect is running")
-        userId.let {
-            threadViewModel.fetchUserThreads(userId)
-            userViewModel.listenToUser(userId, context)
+        userId?.let { uid ->
+            Log.d("ProfileScreen", "LaunchedEffect is running")
+            Log.d("ProfileScreen", "user is $uid")
+            threadViewModel.fetchUserThreads(uid)
+            userViewModel.listenToUser(uid, context)
         }
     }
 
     LaunchedEffect(user) {
+        Log.d("ProfileScreen", "LaunchedEffect 2 is running")
+        Log.d("ProfileScreen", "user is $user")
         user?.let {
             SharedPref.saveImage(context, it.imageUrl ?: SharedPref.getImage(context))
             SharedPref.saveUsername(context, it.userName)
