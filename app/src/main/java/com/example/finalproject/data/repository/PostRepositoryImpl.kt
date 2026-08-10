@@ -25,12 +25,32 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
+/**
+ * Implementation of [PostRepository] that handles post-related data operations
+ * using Firebase Realtime Database and a [MediaRepository] for image uploads.
+ *
+ * @property mediaRepository Repository used for uploading images to Cloudinary.
+ * @property threadRef Firebase Database reference pointing to the "threads" node.
+ */
 class PostRepositoryImpl @Inject constructor(
     private val mediaRepository: MediaRepository,
     @ThreadsReference private val threadRef: DatabaseReference,
 ) : PostRepository {
 
 
+    /**
+     * Saves a new thread to the database.
+     *
+     * This process involves:
+     * 1. Uploading the image to Cloudinary if provided.
+     * 2. Generating a unique thread ID and timestamp.
+     * 3. Saving the [PostData] object to Firebase Realtime Database.
+     *
+     * @param uid The unique identifier of the user creating the thread.
+     * @param imageUrl The local URI of the image to be uploaded, if any.
+     * @param caption The text content of the thread.
+     * @return A [Flow] emitting [Resource.Loading], then [Resource.Success] or [Resource.Error].
+     */
     @RequiresApi(Build.VERSION_CODES.O)
     override fun saveThread(
         uid: String,
@@ -78,6 +98,12 @@ class PostRepositoryImpl @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
+    /**
+     * Fetches all threads created by a specific user.
+     *
+     * @param uid The ID of the user whose threads are to be fetched.
+     * @return A [Flow] emitting a list of [PostData] wrapped in a [Resource].
+     */
     override fun fetchThreads(uid: String): Flow<Resource<List<PostData>>> = flow {
         emit(Resource.Loading())
         try {
@@ -99,6 +125,12 @@ class PostRepositoryImpl @Inject constructor(
     }.flowOn(Dispatchers.IO)
 
 
+    /**
+     * Retrieves data for a single thread by its ID.
+     *
+     * @param threadId The unique ID of the thread.
+     * @return A [Flow] emitting the [PostData] for the specified ID.
+     */
     override fun getThreadData(threadId: String): Flow<Resource<PostData>> = flow {
         emit(Resource.Loading())
         try {
@@ -119,6 +151,11 @@ class PostRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Observes the database for any new threads being added in real-time.
+     *
+     * @return A [Flow] that emits [PostData] every time a new thread is created.
+     */
     override fun observeNewThreads(): Flow<PostData> = callbackFlow {
         val listener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {

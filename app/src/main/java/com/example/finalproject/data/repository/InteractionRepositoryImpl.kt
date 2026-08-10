@@ -1,9 +1,13 @@
 package com.example.finalproject.data.repository
 
+import android.util.Log
+import com.example.finalproject.Util.NotificationHelper
 import com.example.finalproject.Util.Resource
 import com.example.finalproject.Util.SharedPrefsManager
 import com.example.finalproject.domain.Repository.InteractionRepository
 import com.example.finalproject.domain.model.CommentData
+import com.example.finalproject.domain.model.PostData
+import com.example.finalproject.domain.model.User
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
@@ -22,10 +26,12 @@ import javax.inject.Inject
 class InteractionRepositoryImpl @Inject constructor(
     private val db: FirebaseDatabase,
     private val auth: FirebaseAuth,
-    private val sharedPrefs: SharedPrefsManager
+    private val sharedPrefs: SharedPrefsManager,
+    private val notificationHelper: NotificationHelper
 ) : InteractionRepository {
 
     private val threadRef = db.getReference("threads")
+    private val userRef = db.getReference("users")
 
 
     override suspend fun toggleLike(threadId: String): Resource<Unit> =
@@ -35,7 +41,7 @@ class InteractionRepositoryImpl @Inject constructor(
                     auth.currentUser?.uid ?: return@withContext Resource.Error("User not logged in")
                 val likesRef = threadRef.child(threadId).child("likes")
 
-                val result = likesRef.runTransaction(object : Transaction.Handler {
+                likesRef.runTransaction(object : Transaction.Handler {
                     override fun doTransaction(mutableData: MutableData): Transaction.Result {
                         val likes =
                             mutableData.value as? MutableMap<String, Boolean> ?: mutableMapOf()
@@ -65,35 +71,37 @@ class InteractionRepositoryImpl @Inject constructor(
             }
         }
 
-    override suspend fun addComment(threadId: String, commentText: String): Resource<Unit> = withContext(Dispatchers.IO){
-        try {
-            // getting current user ID
-            val currentUserId = auth.currentUser?.uid ?: return@withContext Resource.Error("User not logged in")
+    override suspend fun addComment(threadId: String, commentText: String): Resource<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                // getting current user ID
+                val currentUserId =
+                    auth.currentUser?.uid ?: return@withContext Resource.Error("User not logged in")
 
-            // pulling user details from SharedPrefs
-            val userName = sharedPrefs.getUserName()
-            val userImage = sharedPrefs.getImage()
+                // pulling user details from SharedPrefs
+                val userName = sharedPrefs.getUserName()
+                val userImage = sharedPrefs.getImage()
 
-            val commentsRef = threadRef.child(threadId).child("comments").push()
-            val commentId = commentsRef.key ?: return@withContext Resource.Error("Firebase Error")
+                val commentsRef = threadRef.child(threadId).child("comments").push()
+                val commentId = commentsRef.key ?: return@withContext Resource.Error("Firebase Error")
 
-            // creating new comment object
-            val newComment = CommentData(
-                commentId = commentId,
-                userId = currentUserId,
-                userName = userName,
-                comment = commentText,
-                imgUrl = userImage,
-                timestamp = System.currentTimeMillis()
-            )
+                // creating new comment object
+                val newComment = CommentData(
+                    commentId = commentId,
+                    userId = currentUserId,
+                    userName = userName,
+                    comment = commentText,
+                    imgUrl = userImage,
+                    timestamp = System.currentTimeMillis()
+                )
 
-            // saving to firebase
-            commentsRef.setValue(newComment).await()
-            Resource.Success(Unit)
-        }catch (e: Exception) {
-            Resource.Error(e.message ?: "Failed to post comment")
+                // saving to firebase
+                commentsRef.setValue(newComment).await()
+                Resource.Success(Unit)
+            } catch (e: Exception) {
+                Resource.Error(e.message ?: "Failed to post comment")
+            }
         }
-    }
 
     override fun fetchComments(threadId: String): Flow<Resource<List<CommentData>>> = callbackFlow {
         // setting initial state to loading
@@ -119,6 +127,68 @@ class InteractionRepositoryImpl @Inject constructor(
         // cleaning the listener when the Flow is closed
         awaitClose {
             commentRef.removeEventListener(listener)
+        }
+    }
+
+    override suspend fun sendCommentNotification(threadId: String, commentData: CommentData) {
+        withContext(Dispatchers.IO) {
+            try {
+                val threadSnapshot = threadRef.child(threadId).get().await()
+                val threadData = threadSnapshot.getValue(PostData::class.java) ?: return@withContext
+
+                val threadOwnerId = threadData.uid
+
+                if (commentData.userId == threadOwnerId) {
+                    Log.d("Notification", "User commented on own thread, no notification.")
+                    return@withContext
+                }
+
+                val commenterUsername = commentData.userName ?: "Someone"
+
+                val threadOwnerUserSnapshot = userRef.child(threadOwnerId!!).get().await()
+                val threadOwnerOnesignalId =
+                    threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
+
+                if (threadOwnerOnesignalId != null) {
+                    notificationHelper.sendNotification(
+                        title = "New Comment",
+                        message = "$commenterUsername commented on your thread!",
+                        playerId = threadOwnerOnesignalId
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e("InteractionRepo", "Error sending comment notification: ${e.message}")
+            }
+        }
+    }
+
+    override suspend fun sendLikeNotification(threadId: String, likerUserId: String) {
+        withContext(Dispatchers.IO) {
+            try {
+                val threadSnapshot = threadRef.child(threadId).get().await()
+                val threadData = threadSnapshot.getValue(PostData::class.java) ?: return@withContext
+                val threadOwnerId = threadData.uid
+
+                if (likerUserId == threadOwnerId) return@withContext
+
+                val likerUserSnapshot = userRef.child(likerUserId).get().await()
+                val likerUsername =
+                    likerUserSnapshot.getValue(User::class.java)?.userName ?: "Someone"
+
+                val threadOwnerUserSnapshot = userRef.child(threadOwnerId!!).get().await()
+                val threadOwnerPlayerId =
+                    threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
+
+                if (threadOwnerPlayerId != null) {
+                    notificationHelper.sendNotification(
+                        title = "Liked thread",
+                        message = "$likerUsername liked your thread",
+                        threadOwnerPlayerId
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e("InteractionRepo", "Error sending like notification: ${e.message}")
+            }
         }
     }
 }
