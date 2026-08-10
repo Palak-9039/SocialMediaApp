@@ -14,20 +14,25 @@ import com.example.finalproject.domain.Repository.PostRepository
 import com.example.finalproject.domain.Repository.UserRepository
 import com.example.finalproject.domain.model.CommentData
 import com.example.finalproject.domain.model.PostData
-import com.example.finalproject.domain.model.User
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.ChildEventListener
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
+/**
+ * ViewModel responsible for managing thread-related data and interactions.
+ * Handles fetching, creating, and observing threads, as well as comments and likes.
+ *
+ * @property interactionRepo Repository for handling user interactions like likes and comments.
+ * @property postRepository Repository for handling thread/post data operations.
+ * @property userRepository Repository for handling user-related data.
+ * @property sharedPrefs Manager for local shared preferences.
+ * @property notificationHelper Helper for sending OneSignal notifications.
+ */
 @HiltViewModel
 class ThreadViewModel @Inject constructor(
     private val interactionRepo: InteractionRepository,
@@ -39,35 +44,43 @@ class ThreadViewModel @Inject constructor(
 
     private var newThreadsJob: Job? = null
 
-    //after changes
     private val _postDetail = MutableStateFlow<Resource<PostData>>(Resource.Loading())
+    /**
+     * StateFlow representing the details of a specific post.
+     */
     val postDetail = _postDetail.asStateFlow()
 
     private var _isPosted = MutableStateFlow<Resource<Boolean>?>(null)
+    /**
+     * StateFlow representing the status of a post operation (Success/Error/Loading).
+     */
     var isPosted = _isPosted.asStateFlow()
 
     private val _threads = MutableStateFlow<Resource<List<PostData>>>(Resource.Loading())
+    /**
+     * StateFlow containing the list of threads to be displayed.
+     */
     val threads = _threads.asStateFlow()
 
 
-    var db = FirebaseDatabase.getInstance()
-    private var threadRef = db.getReference("threads")
-    private var userRef = db.getReference("users")
-
-
     private var _isLoading = MutableLiveData<Boolean>()
+    /**
+     * LiveData representing the loading state of general operations.
+     */
     var isLoading: LiveData<Boolean> = _isLoading
 
 
-    private var threadListener: ChildEventListener? = null
-    private var isListening = false
-
     private var _commentsState = MutableStateFlow<Resource<List<CommentData>>>(Resource.Loading())
+    /**
+     * StateFlow containing the list of comments for a specific thread.
+     */
     var commentsState = _commentsState.asStateFlow()
 
-    private var currentThreadId: String? = null
 
-
+    /**
+     * Fetches the details of a single post by its ID.
+     * @param postId The ID of the post to retrieve.
+     */
     fun getPostDetails(postId: String) {
         viewModelScope.launch {
             postRepository.getThreadData(postId).collect { result ->
@@ -76,6 +89,11 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Saves a new thread with an optional image and a caption.
+     * @param imageUrl The local URI of the image to upload (optional).
+     * @param caption The text content of the thread.
+     */
     fun saveThread(imageUrl: Uri?, caption: String) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
 
@@ -87,7 +105,10 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
-    // Fetching threads for a user
+    /**
+     * Fetches all threads created by a specific user.
+     * @param uid The ID of the user whose threads are to be fetched.
+     */
     fun fetchUserThreads(uid: String) {
         viewModelScope.launch {
             postRepository.fetchThreads(uid).collect { result ->
@@ -96,11 +117,17 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Resets the posted status state.
+     */
     fun resetState() {
         _isPosted.value = null
     }
 
-    // Listening for new threads for notifications
+    /**
+     * Starts listening for new threads in real-time to trigger local notifications.
+     * Filters out threads already notified based on timestamps stored in [sharedPrefs].
+     */
     fun listenForNewThreads() {
         newThreadsJob?.cancel()
 
@@ -132,7 +159,11 @@ class ThreadViewModel @Inject constructor(
     }
 
 
-    //Comment feature related functions
+    /**
+     * Adds a new comment to a thread and triggers a notification.
+     * @param threadId The ID of the thread to comment on.
+     * @param commentText The text of the comment.
+     */
     fun addComment(threadId: String, commentText: String) {
         if (commentText.isBlank()) return // Don't post empty comments
         viewModelScope.launch(Dispatchers.IO) {
@@ -153,119 +184,55 @@ class ThreadViewModel @Inject constructor(
 
     }
 
-    private var commentListener: ValueEventListener? = null
+    /**
+     * Fetches comments for a specific thread in real-time.
+     * @param threadId The ID of the thread whose comments are to be fetched.
+     */
     fun fetchComments(threadId: String) {
         viewModelScope.launch {
             interactionRepo.fetchComments(threadId).collect { result ->
                 _commentsState.value = result
             }
         }
-    } // repo done
+    }
 
+    /**
+     * Sends a notification to the thread owner when someone comments on their thread.
+     * Delegates logic to [interactionRepo].
+     */
     fun sendCommentNotification(threadId: String, commentData: CommentData) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val threadSnapshot = threadRef.child(threadId).get().await()
-                val threadData = threadSnapshot.getValue(PostData::class.java) ?: return@launch
-
-                val threadOwnerId = threadData.uid
-
-                if (commentData.userId == threadOwnerId) {
-                    Log.d(
-                        "Notification",
-                        "User commented on their own thread, no notification sent."
-                    )
-                    return@launch
-                }
-
-                val commenterUsername = commentData.userName ?: "Someone"
-
-                val threadOwnerUserSnapshot = userRef.child(threadOwnerId!!).get().await()
-                val threadOwnerOnesignalId =
-                    threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
-
-                if (threadOwnerOnesignalId != null) {
-                    notificationHelper.sendNotification(
-                        title = "New Comment",
-                        message = "$commenterUsername commented on your thread!",
-                        playerId = threadOwnerOnesignalId
-                    )
-                } else {
-                    Log.e("Notification", "Thread owner's OneSignal ID not found.")
-                }
-
-
-            } catch (e: Exception) {
-                Log.e("Comments", "Error sending notification: ${e.message}")
-            }
+        viewModelScope.launch {
+            interactionRepo.sendCommentNotification(threadId, commentData)
         }
     }
 
-    // Likes feature related functions
+    /**
+     * Toggles the like status of a thread for the current user and sends a notification if liked.
+     * @param threadId The ID of the thread to like/unlike.
+     */
     fun toggleLike(threadId: String) {
         viewModelScope.launch {
             val result = interactionRepo.toggleLike(threadId)
 
-            when (result) {
-                is Resource.Success -> {
-                    // trigger notification
-                }
-
-                is Resource.Error -> {
-                    Log.e("LikeError", result.message.toString())
-                }
-
-                else -> {}
-            }
-        }
-    }
-
-    private fun sendLikeNotification(threadData: PostData, likerUserId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val threadOwnerId = threadData.uid
-
-                // Don't send a notification if the user likes their own thread
-                if (likerUserId == threadOwnerId) {
-                    Log.d("Notification", "User liked their own thread, no notification sent.")
-                    return@launch
-                }
-
-                // Get the liker's username
-                val likerUserSnapshot = userRef.child(likerUserId).get().await()
-                val likerUsername =
-                    likerUserSnapshot.getValue(User::class.java)?.userName ?: "Someone"
-
-                // Get the thread owner's OneSignal Player ID
-                val threadOwnerUserSnapshot = userRef.child(threadOwnerId!!).get().await()
-                val threadOwnerPlayerId =
-                    threadOwnerUserSnapshot.getValue(User::class.java)?.oneSignalId
-
-                if (threadOwnerPlayerId != null) {
-                    // Send the notification
-                    notificationHelper.sendNotification(
-                        title = "Liked thread",
-                        message = "$likerUsername liked your thread",
-                        threadOwnerPlayerId
-                    )
-                } else {
-                    Log.e("Notification", "Thread owner's OneSignal ID not found.")
-                }
-            } catch (e: Exception) {
-                Log.e("Notification", "Error sending notification: ${e.message}")
+            if (result is Resource.Success) {
+                 val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
+                 if (currentUserId != null) {
+                     interactionRepo.sendLikeNotification(threadId, currentUserId)
+                 }
+            } else if (result is Resource.Error) {
+                Log.e("LikeError", result.message.toString())
             }
         }
     }
 
 
+    /**
+     * Stops all active real-time listeners and cancels background jobs.
+     */
     fun clearThreadListeners() {
         // Stopping the active coroutine collection immediately
         newThreadsJob?.cancel()
         newThreadsJob = null
-
-        // Cleaning up the other local listeners just to be safe
-        threadListener?.let { threadRef.removeEventListener(it) }
-        isListening = false
 
         Log.d("ThreadViewModel", "All real-time thread pipelines manually dismantled.")
     }
@@ -274,12 +241,6 @@ class ThreadViewModel @Inject constructor(
         super.onCleared()
         // Removing the listener when the ViewModel is cleared
         clearThreadListeners()
-
-        commentListener?.let {
-            currentThreadId?.let { threadId ->
-                threadRef.child(threadId).child("comments").removeEventListener(it)
-            }
-        }
     }
 
 }
