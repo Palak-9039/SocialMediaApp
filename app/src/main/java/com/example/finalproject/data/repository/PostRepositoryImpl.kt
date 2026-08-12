@@ -4,10 +4,13 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
+import com.example.finalproject.Util.NotificationHelper
 import com.example.finalproject.Util.Resource
+import com.example.finalproject.Util.SharedPrefsManager
 import com.example.finalproject.di.ThreadsReference
 import com.example.finalproject.domain.Repository.MediaRepository
 import com.example.finalproject.domain.Repository.PostRepository
+import com.example.finalproject.domain.Repository.UserRepository
 import com.example.finalproject.domain.model.PostData
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
@@ -31,25 +34,21 @@ import javax.inject.Inject
  *
  * @property mediaRepository Repository used for uploading images to Cloudinary.
  * @property threadRef Firebase Database reference pointing to the "threads" node.
+ * @property userRepository Repository for accessing user follower data.
+ * @property sharedPrefs Manager for local storage of notification timestamps.
+ * @property notificationHelper Helper for triggering push notifications.
  */
 class PostRepositoryImpl @Inject constructor(
     private val mediaRepository: MediaRepository,
     @ThreadsReference private val threadRef: DatabaseReference,
+    private val userRepository: UserRepository,
+    private val sharedPrefs: SharedPrefsManager,
+    private val notificationHelper: NotificationHelper
 ) : PostRepository {
 
 
     /**
      * Saves a new thread to the database.
-     *
-     * This process involves:
-     * 1. Uploading the image to Cloudinary if provided.
-     * 2. Generating a unique thread ID and timestamp.
-     * 3. Saving the [PostData] object to Firebase Realtime Database.
-     *
-     * @param uid The unique identifier of the user creating the thread.
-     * @param imageUrl The local URI of the image to be uploaded, if any.
-     * @param caption The text content of the thread.
-     * @return A [Flow] emitting [Resource.Loading], then [Resource.Success] or [Resource.Error].
      */
     @RequiresApi(Build.VERSION_CODES.O)
     override fun saveThread(
@@ -62,26 +61,23 @@ class PostRepositoryImpl @Inject constructor(
         try {
             var finalImageUrl = ""
 
-            //handle the Cloudinary Upload if an image exists
             if (imageUrl != null) {
                 val uploadResult = mediaRepository.uploadImage(imageUrl)
                 if (uploadResult is Resource.Success) {
                     finalImageUrl = uploadResult.data ?: ""
                 } else {
-                    // If image fails, we stop here and show the error
                     emit(Resource.Error(uploadResult.message ?: "Image upload failed"))
                     return@flow
                 }
             }
 
-            // Prepare the Timestamp and Object
             val currentDateTime = LocalDateTime.now(ZoneOffset.UTC)
             val threadTimestamp = currentDateTime.format(DateTimeFormatter.ISO_DATE_TIME)
             val threadId = threadRef.push().key ?: throw Exception("Push key is null")
 
             val threadObject = PostData(
                 uid = uid,
-                imageUrl = finalImageUrl, // Using the new URL from Cloudinary
+                imageUrl = finalImageUrl,
                 caption = caption,
                 timestamp = threadTimestamp,
                 likes = emptyMap(),
@@ -89,9 +85,7 @@ class PostRepositoryImpl @Inject constructor(
                 comments = emptyMap()
             )
 
-            // 3. Save to Firebase
             threadRef.child(threadId).setValue(threadObject).await()
-
             emit(Resource.Success(true))
         } catch (e: Exception) {
             emit(Resource.Error(e.localizedMessage ?: "Failed to save the thread"))
@@ -100,36 +94,23 @@ class PostRepositoryImpl @Inject constructor(
 
     /**
      * Fetches all threads created by a specific user.
-     *
-     * @param uid The ID of the user whose threads are to be fetched.
-     * @return A [Flow] emitting a list of [PostData] wrapped in a [Resource].
      */
     override fun fetchThreads(uid: String): Flow<Resource<List<PostData>>> = flow {
         emit(Resource.Loading())
         try {
-            // Query Firebase and wait for the result
-            val snapshot =
-                threadRef.orderByChild("uid")
-                    .equalTo(uid)
-                    .get()
-                    .await()
-
+            val snapshot = threadRef.orderByChild("uid").equalTo(uid).get().await()
             val resultList = snapshot.children.reversed().mapNotNull {
                 it.getValue(PostData::class.java)
             }
-
-            emit(Resource.Success(resultList)) // Passing the list back
+            emit(Resource.Success(resultList))
         } catch (e: Exception) {
-            emit(Resource.Error(e.localizedMessage ?: "Could not fetch the threads")) // showing error
+            emit(Resource.Error(e.localizedMessage ?: "Could not fetch the threads"))
         }
     }.flowOn(Dispatchers.IO)
 
 
     /**
      * Retrieves data for a single thread by its ID.
-     *
-     * @param threadId The unique ID of the thread.
-     * @return A [Flow] emitting the [PostData] for the specified ID.
      */
     override fun getThreadData(threadId: String): Flow<Resource<PostData>> = flow {
         emit(Resource.Loading())
@@ -143,39 +124,53 @@ class PostRepositoryImpl @Inject constructor(
                 emit(Resource.Error("Thread not found"))
             }
         } catch (e: Exception) {
-            emit(
-                Resource.Error(
-                    e.localizedMessage ?: "An unexpected error occurred"
-                )
-            )
+            emit(Resource.Error(e.localizedMessage ?: "An unexpected error occurred"))
         }
     }
 
     /**
      * Observes the database for any new threads being added in real-time.
-     *
-     * @return A [Flow] that emits [PostData] every time a new thread is created.
      */
     override fun observeNewThreads(): Flow<PostData> = callbackFlow {
         val listener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                 snapshot.getValue(PostData::class.java)?.let { trySend(it) }
             }
-
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
-
             override fun onChildRemoved(snapshot: DataSnapshot) {}
-
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
-
-            override fun onCancelled(error: DatabaseError) {
-                Log.w("PostRepository", "Database stream cancelled: ${error.message}")
-                close()
-            }
+            override fun onCancelled(error: DatabaseError) { close() }
         }
         threadRef.addChildEventListener(listener)
         awaitClose { threadRef.removeEventListener(listener) }
     }
 
+    /**
+     * Orchestrates the notification service for new threads.
+     * This logic is now decoupled from the ViewModel for better architecture.
+     */
+    override suspend fun startNewThreadNotificationService() {
+        observeNewThreads().collect { thread ->
+            val lastNotifiedTimestamp = sharedPrefs.getLastNotifiedTimestamp()
+            val threadId = thread.threadId ?: return@collect
+            val userId = thread.uid ?: return@collect
 
+            // Avoid re-notifying for old threads
+            if (thread.timestamp <= lastNotifiedTimestamp) return@collect
+
+            // Fetch followers and send notifications
+            val tokenResult = userRepository.getFollowerOneSignalIds(userId)
+            if (tokenResult is Resource.Success) {
+                tokenResult.data?.forEach { token ->
+                    notificationHelper.sendNotification(
+                        title = "New Thread Posted!",
+                        message = "Check out the latest thread!",
+                        playerId = token
+                    )
+                }
+                sharedPrefs.saveLastNotifiedTimestamp(thread.timestamp)
+                sharedPrefs.markNotificationAcknowledged(threadId)
+            }
+        }
+    }
 }

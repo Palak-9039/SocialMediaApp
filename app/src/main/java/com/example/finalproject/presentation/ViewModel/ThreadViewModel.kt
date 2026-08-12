@@ -2,16 +2,11 @@ package com.example.finalproject.presentation.ViewModel
 
 import android.net.Uri
 import android.util.Log
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.finalproject.Util.NotificationHelper
 import com.example.finalproject.Util.Resource
-import com.example.finalproject.Util.SharedPrefsManager
 import com.example.finalproject.domain.Repository.InteractionRepository
 import com.example.finalproject.domain.Repository.PostRepository
-import com.example.finalproject.domain.Repository.UserRepository
 import com.example.finalproject.domain.model.CommentData
 import com.example.finalproject.domain.model.PostData
 import com.google.firebase.auth.FirebaseAuth
@@ -24,22 +19,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * ViewModel responsible for managing thread-related data and interactions.
- * Handles fetching, creating, and observing threads, as well as comments and likes.
+ * ViewModel responsible for managing thread-related UI state and user actions.
  *
  * @property interactionRepo Repository for handling user interactions like likes and comments.
  * @property postRepository Repository for handling thread/post data operations.
- * @property userRepository Repository for handling user-related data.
- * @property sharedPrefs Manager for local shared preferences.
- * @property notificationHelper Helper for sending OneSignal notifications.
  */
 @HiltViewModel
 class ThreadViewModel @Inject constructor(
     private val interactionRepo: InteractionRepository,
-    private val postRepository: PostRepository,
-    private val userRepository: UserRepository,
-    private val sharedPrefs: SharedPrefsManager,
-    private val notificationHelper: NotificationHelper
+    private val postRepository: PostRepository
 ) : ViewModel() {
 
     private var newThreadsJob: Job? = null
@@ -61,13 +49,6 @@ class ThreadViewModel @Inject constructor(
      * StateFlow containing the list of threads to be displayed.
      */
     val threads = _threads.asStateFlow()
-
-
-    private var _isLoading = MutableLiveData<Boolean>()
-    /**
-     * LiveData representing the loading state of general operations.
-     */
-    var isLoading: LiveData<Boolean> = _isLoading
 
 
     private var _commentsState = MutableStateFlow<Resource<List<CommentData>>>(Resource.Loading())
@@ -98,7 +79,6 @@ class ThreadViewModel @Inject constructor(
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
 
         viewModelScope.launch {
-            // This one call in the repository handles Cloudinary AND Firebase
             postRepository.saveThread(uid, imageUrl, caption).collect { result ->
                 _isPosted.value = result
             }
@@ -125,36 +105,12 @@ class ThreadViewModel @Inject constructor(
     }
 
     /**
-     * Starts listening for new threads in real-time to trigger local notifications.
-     * Filters out threads already notified based on timestamps stored in [sharedPrefs].
+     * Triggers the background service in the repository to listen for new threads.
      */
     fun listenForNewThreads() {
         newThreadsJob?.cancel()
-
-
         newThreadsJob = viewModelScope.launch {
-            postRepository.observeNewThreads().collect { thread ->
-                val lastNotifiedTimestamp = sharedPrefs.getLastNotifiedTimestamp()
-                val threadId = thread.threadId ?: return@collect
-                val userId = thread.uid ?: return@collect
-                // Filter Logic
-                if (thread.timestamp <= lastNotifiedTimestamp) return@collect
-
-
-                val tokenResult = userRepository.getFollowerOneSignalIds(userId)
-
-                if (tokenResult is Resource.Success) {
-                    tokenResult.data?.forEach { token ->
-                        notificationHelper.sendNotification(
-                            title = "New Thread Posted!",
-                            message = "Check out the latest thread!",
-                            playerId = token
-                        )
-                    }
-                    sharedPrefs.saveLastNotifiedTimestamp(thread.timestamp)
-                    sharedPrefs.markNotificationAcknowledged(threadId)
-                }
-            }
+            postRepository.startNewThreadNotificationService()
         }
     }
 
@@ -165,7 +121,7 @@ class ThreadViewModel @Inject constructor(
      * @param commentText The text of the comment.
      */
     fun addComment(threadId: String, commentText: String) {
-        if (commentText.isBlank()) return // Don't post empty comments
+        if (commentText.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
             val result = interactionRepo.addComment(threadId, commentText)
 
@@ -173,15 +129,12 @@ class ThreadViewModel @Inject constructor(
                 is Resource.Success -> {
                     Log.d("AddComment", "Successfully posted")
                 }
-
                 is Resource.Error -> {
                     Log.d("AddComment", "Error: ${result.message}")
                 }
-
                 else -> {}
             }
         }
-
     }
 
     /**
@@ -198,7 +151,6 @@ class ThreadViewModel @Inject constructor(
 
     /**
      * Sends a notification to the thread owner when someone comments on their thread.
-     * Delegates logic to [interactionRepo].
      */
     fun sendCommentNotification(threadId: String, commentData: CommentData) {
         viewModelScope.launch {
@@ -230,16 +182,13 @@ class ThreadViewModel @Inject constructor(
      * Stops all active real-time listeners and cancels background jobs.
      */
     fun clearThreadListeners() {
-        // Stopping the active coroutine collection immediately
         newThreadsJob?.cancel()
         newThreadsJob = null
-
-        Log.d("ThreadViewModel", "All real-time thread pipelines manually dismantled.")
+        Log.d("ThreadViewModel", "Background jobs cancelled.")
     }
 
     override fun onCleared() {
         super.onCleared()
-        // Removing the listener when the ViewModel is cleared
         clearThreadListeners()
     }
 

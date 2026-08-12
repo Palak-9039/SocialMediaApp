@@ -10,4 +10,5 @@ interface PostRepository {
     fun fetchThreads(uid: String): Flow<Resource<List<PostData>>> // for fetching list of threads
     fun getThreadData(threadId: String): Flow<Resource<PostData>> // to get thread data
     fun observeNewThreads(): Flow<PostData> // For the notification logic
+    suspend fun startNewThreadNotificationService()
 }

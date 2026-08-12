@@ -82,7 +82,6 @@ fun AddThread(navController: NavController,
     // UI State
     var caption by remember { mutableStateOf("") }
     var imageRef by remember { mutableStateOf<Uri?>(null) }
-    val isLoading by threadViewModel.isLoading.observeAsState(initial = false)
 
     // Identity data
     var photoUrl by remember{ mutableStateOf(SharedPref.getImage(context))}
