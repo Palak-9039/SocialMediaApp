@@ -40,7 +40,6 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,11 +58,11 @@ import com.example.finalproject.R
 import com.example.finalproject.Util.Resource
 import com.example.finalproject.data.local.SharedPref
 import com.example.finalproject.domain.model.PostData
+import com.example.finalproject.domain.model.User
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.AuthViewModel
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
 import com.example.finalproject.presentation.ViewModel.UserViewModel
-import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
 @Composable
@@ -79,24 +78,19 @@ fun Profile(
     val context = LocalContext.current
 
 
-    val user by userViewModel.userData.observeAsState()
+    val userResource by userViewModel.userData.collectAsStateWithLifecycle()
     val userId = firebaseUser?.uid
 
-    val followerList by userViewModel.followersList.observeAsState(emptyList())
-    val followingList by userViewModel.followingList.observeAsState(emptyList())
+    val followerResource by userViewModel.followersList.collectAsStateWithLifecycle()
+    val followingResource by userViewModel.followingList.collectAsStateWithLifecycle()
 
 
     LaunchedEffect(firebaseUser) {
         if (firebaseUser == null) {
-            println("firebaseUser is $firebaseUser")
-
-            // 1. Instantly kill the background listeners while we are still on this frame
             userViewModel.clearAllListeners()
             threadViewModel.clearThreadListeners()
 
-            // 2. Drive the user straight to the SignIn screen
             navController.navigate(Screens.SignIn.route) {
-                // Wipes out the entire backstack cleanly up to the new root
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
@@ -106,20 +100,21 @@ fun Profile(
 
     LaunchedEffect(userId) {
         userId?.let { uid ->
-            Log.d("ProfileScreen", "LaunchedEffect is running")
-            Log.d("ProfileScreen", "user is $uid")
             threadViewModel.fetchUserThreads(uid)
             userViewModel.listenToUser(uid, context)
+            userViewModel.getFollowers(uid)
+            userViewModel.getFollowing(uid)
         }
     }
 
-    LaunchedEffect(user) {
-        Log.d("ProfileScreen", "LaunchedEffect 2 is running")
-        Log.d("ProfileScreen", "user is $user")
-        user?.let {
-            SharedPref.saveImage(context, it.imageUrl ?: SharedPref.getImage(context))
-            SharedPref.saveUsername(context, it.userName)
-            SharedPref.saveName(context, it.name)
+    LaunchedEffect(userResource) {
+        if (userResource is Resource.Success) {
+            val user = (userResource as Resource.Success<User>).data
+            user?.let {
+                SharedPref.saveImage(context, it.imageUrl ?: SharedPref.getImage(context))
+                SharedPref.saveUsername(context, it.userName)
+                SharedPref.saveName(context, it.name)
+            }
         }
     }
 
@@ -134,10 +129,8 @@ fun Profile(
                 DrawerContent(
                     onLogoutClick = {
                         scope.launch { drawerState.close() }
-                        // breaking the pipelines while the auth token is still valid
                         threadViewModel.clearThreadListeners()
                         userViewModel.clearAllListeners()
-                        // signing out
                         authViewModel.signOut()
                     },
                     onProfileSettingsClick = {
@@ -165,13 +158,19 @@ fun Profile(
                     .background(MaterialTheme.colorScheme.background)
             ) {
                 item {
-                    user?.let {
-                        ProfileHeader(
-                            imageUrl = it.imageUrl ?: "",
-                            name = it.name,
-                            followerCount = followerList.size,
-                            followingCount = followingList.size
-                        )
+                    if (userResource is Resource.Success) {
+                        val user = (userResource as Resource.Success<User>).data
+                        val followers = if (followerResource is Resource.Success) (followerResource as Resource.Success<List<String>>).data?.size ?: 0 else 0
+                        val following = if (followingResource is Resource.Success) (followingResource as Resource.Success<List<String>>).data?.size ?: 0 else 0
+
+                        user?.let {
+                            ProfileHeader(
+                                imageUrl = it.imageUrl ?: "",
+                                name = it.name,
+                                followerCount = followers,
+                                followingCount = following
+                            )
+                        }
                     }
                 }
 
@@ -185,10 +184,9 @@ fun Profile(
                     HorizontalDivider(thickness = 0.5.dp, color = Color.Gray.copy(alpha = 0.3f))
                 }
 
-                // Show the user's threads
-                if (allThreads is Resource.Success) {
-                    val threadList =
-                        (allThreads as Resource.Success<List<PostData>>).data ?: emptyList()
+                if (allThreads is Resource.Success && userResource is Resource.Success) {
+                    val threadList = (allThreads as Resource.Success<List<PostData>>).data ?: emptyList()
+                    val user = (userResource as Resource.Success<User>).data
                     items(threadList.size) { index ->
                         val thread = threadList[index]
                         user?.let {
@@ -269,7 +267,7 @@ fun ProfileHeader(
             Text(
                 text = "Android Developer | Jetpack Compose Enthusiast",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary, // Subtle brand color
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium
             )
 

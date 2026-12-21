@@ -31,12 +31,36 @@ android {
         }
 
         // Expose them to your Kotlin code
-        buildConfigField("String", "CLOUDINARY_API_KEY", "\"${properties.getProperty("CLOUDINARY_API_KEY")}\"")
-        buildConfigField("String", "CLOUDINARY_API_SECRET", "\"${properties.getProperty("CLOUDINARY_API_SECRET")}\"")
-        buildConfigField("String", "CLOUDINARY_CLOUD_NAME", "\"${properties.getProperty("CLOUDINARY_CLOUD_NAME")}\"")
-        buildConfigField("String", "CLOUDINARY_UPLOAD_PRESET", "\"${properties.getProperty("CLOUDINARY_UPLOAD_PRESET")}\"")
-        buildConfigField("String", "ONESIGNAL_APP_ID", "\"${properties.getProperty("ONESIGNAL_APP_ID")}\"")
-        buildConfigField("String", "ONESIGNAL_REST_API_KEY", "\"${properties.getProperty("ONESIGNAL_REST_API_KEY")}\"")
+        buildConfigField(
+            "String",
+            "CLOUDINARY_API_KEY",
+            "\"${properties.getProperty("CLOUDINARY_API_KEY")}\""
+        )
+        buildConfigField(
+            "String",
+            "CLOUDINARY_API_SECRET",
+            "\"${properties.getProperty("CLOUDINARY_API_SECRET")}\""
+        )
+        buildConfigField(
+            "String",
+            "CLOUDINARY_CLOUD_NAME",
+            "\"${properties.getProperty("CLOUDINARY_CLOUD_NAME")}\""
+        )
+        buildConfigField(
+            "String",
+            "CLOUDINARY_UPLOAD_PRESET",
+            "\"${properties.getProperty("CLOUDINARY_UPLOAD_PRESET")}\""
+        )
+        buildConfigField(
+            "String",
+            "ONESIGNAL_APP_ID",
+            "\"${properties.getProperty("ONESIGNAL_APP_ID")}\""
+        )
+        buildConfigField(
+            "String",
+            "ONESIGNAL_REST_API_KEY",
+            "\"${properties.getProperty("ONESIGNAL_REST_API_KEY")}\""
+        )
     }
     buildTypes {
         release {
@@ -97,9 +121,9 @@ dependencies {
 
 
     // retrofit for networking
-    implementation ("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation ("com.squareup.retrofit2:converter-gson:2.9.0")
-    implementation ("com.squareup.okhttp3:okhttp:4.10.0")
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.10.0")
 
     // coil dependencies
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
@@ -109,7 +133,7 @@ dependencies {
     implementation("com.google.accompanist:accompanist-swiperefresh:0.31.6-rc")
 
     // Onesignal dependencies
-    implementation ("com.onesignal:OneSignal:4.8.6")
+    implementation("com.onesignal:OneSignal:4.8.6")
 
 
     // Accompanist Pager
@@ -122,12 +146,9 @@ dependencies {
     kapt("com.google.dagger:hilt-android-compiler:2.51.1")
 
     // Hilt for Jetpack Compose Navigation
-    // This is CRITICAL for using hiltViewModel() in your screens
+    // This is CRITICAL for using hiltViewModel() in screens
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
     // Lifecycle (for ViewModel support)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
-
-
-
 }
