@@ -16,7 +16,7 @@ import com.example.finalproject.presentation.Screen.EditProfileScreen
 import com.example.finalproject.presentation.Screen.bottomNavigation
 import com.example.finalproject.presentation.Screen.commentScreen
 import com.example.finalproject.presentation.Screen.login
-import com.example.finalproject.presentation.Screen.otherprofile
+import com.example.finalproject.presentation.Screen.Otherprofile
 import com.example.finalproject.presentation.Screen.register
 import com.example.finalproject.presentation.Screen.search
 import com.example.finalproject.presentation.Screen.splash
@@ -77,7 +77,7 @@ fun navigation (){
             var id = it.arguments!!.get("id").toString()
             println("id " + id)
             id?.let {
-                otherprofile(navController,userViewModel,authViewModel,threadViewModel,id)
+                Otherprofile(navController,userViewModel,authViewModel,threadViewModel,id)
             }
         }
         composable(Screens.EditProfileScreen.route){

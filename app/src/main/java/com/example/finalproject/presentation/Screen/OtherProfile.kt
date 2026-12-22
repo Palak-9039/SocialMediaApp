@@ -33,9 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,98 +62,99 @@ import com.example.finalproject.presentation.ViewModel.UserViewModel
 import com.google.firebase.auth.FirebaseAuth
 
 @Composable
-fun otherprofile(
+fun Otherprofile(
     navController: NavController,
     userViewModel: UserViewModel,
     authViewModel: AuthViewModel,
     threadViewmodel: ThreadViewModel,
     userId: String
 ) {
-
-
-    val threadsState by threadViewmodel.threads.collectAsState()
-    val userData by userViewModel.userData.observeAsState(null)
-    val isLoading by userViewModel.isLoading.observeAsState(initial = false)
+    val threadsState by threadViewmodel.threads.collectAsStateWithLifecycle()
+    val userResource by userViewModel.userData.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     LaunchedEffect(userId) {
-        userId?.let {
-            userViewModel.fetchUser(userId)
-        }
-        FirebaseAuth.getInstance().currentUser?.uid?.let {
+        if (userId.isNotBlank()) {
+            userViewModel.listenToUser(userId, context)
+            userViewModel.getFollowers(userId)
+            userViewModel.getFollowing(userId)
             threadViewmodel.fetchUserThreads(userId)
         }
     }
 
-
-
     Scaffold(
         bottomBar = { myBottomBar(navController) }
-    ) {
+    ) { paddingValues ->
         Column(
             modifier = Modifier
-                .padding(it)
+                .padding(paddingValues)
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
-
-            if (userData != null) {
-                OtherProfileHeader(
-                    navController,
-                    authViewModel,
-                    userViewModel,
-                    userData!!
-                )
-            }
-
-            if (isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+            when (userResource) {
+                is Resource.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(8.dp),
-                    contentPadding = PaddingValues(8.dp)
-                ) {
+                is Resource.Success -> {
+                    val userData = (userResource as Resource.Success<User>).data
+                    if (userData != null) {
+                        OtherProfileHeader(
+                            navController = navController,
+                            userViewModel = userViewModel,
+                            user = userData
+                        )
 
-                    if (threadsState is Resource.Success) {
-                        val threadList =
-                            (threadsState as Resource.Success<List<PostData>>).data ?: emptyList()
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp),
+                            contentPadding = PaddingValues(8.dp)
+                        ) {
+                            if (threadsState is Resource.Success) {
+                                val threadList =
+                                    (threadsState as Resource.Success<List<PostData>>).data ?: emptyList()
 
-                        items(threadList.size) { index ->
-                            val thread = threadList[index]
-                            HorizontalDivider()
-                            if (userData != null) {
-                                postItem(thread, userData!!, navController, threadViewmodel)
+                                items(threadList.size) { index ->
+                                    val thread = threadList[index]
+                                    HorizontalDivider()
+                                    postItem(thread, userData, navController, threadViewmodel)
+                                }
                             }
                         }
                     }
-
+                }
+                is Resource.Error -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = (userResource as Resource.Error<User>).message ?: "Failed to load user",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
-
-
     }
 }
 
 @Composable
 fun OtherProfileHeader(
     navController: NavController,
-    authViewModel: AuthViewModel,
     userViewModel: UserViewModel,
     user: User
 ) {
-    val firebaseUser by authViewModel.firebaseUser.collectAsStateWithLifecycle()
-    val followerList by userViewModel.followersList.observeAsState(emptyList())
-    val followingList by userViewModel.followingList.observeAsState(emptyList())
+    val followerResource by userViewModel.followersList.collectAsStateWithLifecycle()
+    val followingResource by userViewModel.followingList.collectAsStateWithLifecycle()
     val currentId = FirebaseAuth.getInstance().currentUser?.uid
 
-    LaunchedEffect(user.uid) {
-        userViewModel.getFollowers(user.uid.toString())
-        userViewModel.getFollowing(user.uid.toString())
-    }
+    val followerList = if (followerResource is Resource.Success) {
+        (followerResource as Resource.Success<List<String>>).data ?: emptyList()
+    } else emptyList()
+
+    val followingList = if (followingResource is Resource.Success) {
+        (followingResource as Resource.Success<List<String>>).data ?: emptyList()
+    } else emptyList()
 
     Column(
         modifier = Modifier
@@ -336,7 +335,7 @@ fun postItem(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.FillWidth
+                    contentScale = ContentScale.Crop
                 )
             }
         }

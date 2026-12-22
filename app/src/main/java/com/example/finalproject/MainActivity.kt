@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
         val currentUser = auth.currentUser
         if (currentUser != null) {
             threadsViewModel.listenForNewThreads()
-            userViewModel.listenForNewFollowers(currentUser.uid, this)
+            userViewModel.listenForNewFollowers(currentUser.uid)
         }
     }
 
