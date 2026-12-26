@@ -11,6 +11,7 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -159,4 +160,25 @@ class UserRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    override fun fetchAllUsers(): Flow<Resource<List<User>>> = callbackFlow{
+        trySend(Resource.Loading())
+
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val userList = snapshot.children.mapNotNull { it.getValue(User::class.java) }
+
+                trySend(Resource.Success(userList))
+
+        }
+
+            override fun onCancelled(error : DatabaseError) {
+                trySend(Resource.Error(error.message))
+            }
+        }
+            userRef.addValueEventListener(listener)
+            awaitClose {
+                userRef.removeEventListener(listener)
+            }
+        }
 }

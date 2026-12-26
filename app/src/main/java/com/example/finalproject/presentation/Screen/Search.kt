@@ -1,7 +1,7 @@
 package com.example.finalproject.presentation.Screen
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,11 +22,11 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -34,7 +34,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,28 +44,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.example.finalproject.R
+import com.example.finalproject.Util.Resource
 import com.example.finalproject.domain.model.User
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.SearchViewModel
 
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun search(navController: NavController,
-           searchViewModel: SearchViewModel
-){
-
-    var search by remember{mutableStateOf("")}
-    val users by searchViewModel.userData.observeAsState(emptyList())
+fun search(
+    navController: NavController,
+    searchViewModel: SearchViewModel
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val usersResource by searchViewModel.usersState.collectAsStateWithLifecycle()
 
     Scaffold(
         bottomBar = { myBottomBar(navController) },
@@ -94,10 +93,10 @@ fun search(navController: NavController,
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // search bar
+            // Search Bar
             TextField(
-                value = search,
-                onValueChange = { search = it },
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
                 placeholder = {
                     Text("Search for creators...", color = Color.Gray, fontSize = 16.sp)
                 },
@@ -114,8 +113,8 @@ fun search(navController: NavController,
                     )
                 },
                 trailingIcon = {
-                    if (search.isNotEmpty()) {
-                        IconButton(onClick = { search = "" }) {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
                             Icon(imageVector = Icons.Default.Close, contentDescription = "Clear")
                         }
                     }
@@ -133,21 +132,38 @@ fun search(navController: NavController,
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Results List
-            val filterUser = users.filter {
-                it.name.contains(search, ignoreCase = true) ||
-                        it.userName.contains(search, ignoreCase = true)
-            }
+            // Results List / Loading / Error
+            when (usersResource) {
+                is Resource.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                is Resource.Success -> {
+                    val usersList = (usersResource as Resource.Success<List<User>>).data ?: emptyList()
+                    val filterUser = usersList.filter {
+                        it.name.contains(searchQuery, ignoreCase = true) ||
+                                it.userName.contains(searchQuery, ignoreCase = true)
+                    }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(filterUser) { user ->
-                    userItem(user, navController)
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(filterUser) { user ->
+                            userItem(user, navController)
+                        }
+                    }
+                }
+                is Resource.Error -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = (usersResource as Resource.Error<List<User>>).message ?: "Failed to load users",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
     }
 }
-
 
 @Composable
 fun userItem(user: User, navController: NavController) {

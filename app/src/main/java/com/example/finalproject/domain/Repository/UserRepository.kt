@@ -42,4 +42,9 @@ interface UserRepository {
      * Starts listening for new followers to trigger notifications.
      */
     suspend fun startNewFollowerNotificationService(userId: String)
+
+    /**
+     * Fetches all registered users for search/discovery.
+     */
+    fun fetchAllUsers(): Flow<Resource<List<User>>>
 }

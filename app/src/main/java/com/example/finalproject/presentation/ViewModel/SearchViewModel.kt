@@ -1,50 +1,45 @@
 package com.example.finalproject.presentation.ViewModel
 
-import android.util.Log
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.finalproject.Util.Resource
+import com.example.finalproject.domain.Repository.UserRepository
 import com.example.finalproject.domain.model.User
-import com.google.firebase.database.FirebaseDatabase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+/**
+ * ViewModel responsible for user discovery and search state.
+ *
+ * @property userRepository Repository for accessing user directory data.
+ */
 @HiltViewModel
-class SearchViewModel @Inject constructor() : ViewModel() {
-    var db = FirebaseDatabase.getInstance()
-    var users = db.getReference("users")
+class SearchViewModel @Inject constructor(
+    private val userRepository: UserRepository
+) : ViewModel() {
 
-    private var _userData = MutableLiveData<List<User>>()
-    var userData : LiveData<List<User>> = _userData
+    private val _usersState = MutableStateFlow<Resource<List<User>>>(Resource.Loading())
+    /**
+     * StateFlow containing the list of all registered users or search results.
+     */
+    val usersState: StateFlow<Resource<List<User>>> = _usersState.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            fetchUsers()
-            println("users "+ _userData)
-        }
+        fetchUsers()
     }
 
-    suspend fun fetchUsers() = withContext(Dispatchers.IO){
-        try{
-            val snapshot = users.get().await()
-            var resultList = mutableListOf<User>()
-
-            for(userSnapshot in snapshot.children){
-                val user = userSnapshot.getValue(User::class.java)
-                user?.let {
-                    resultList.add(user)
-                }
+    /**
+     * Streams all registered users from the repository.
+     */
+    fun fetchUsers() {
+        viewModelScope.launch {
+            userRepository.fetchAllUsers().collect { resource ->
+                _usersState.value = resource
             }
-
-            val userList = resultList
-            _userData.postValue(userList)
-        }catch (e : Exception){
-            Log.e("Firebase", "Error fetching threads: ${e.message}")
         }
     }
 }
