@@ -47,7 +47,7 @@ fun navigation (){
             bottomNavigation(navController)
         }
         composable(Screens.Home.route){
-            MainScreen(navController,homeViewModel,threadViewModel)
+            MainScreen(navController,homeViewModel,threadViewModel,userViewModel)
         }
         composable(Screens.Search.route){
             search(navController,searchViewModel)
@@ -56,7 +56,7 @@ fun navigation (){
             Notification(navController)
         }
         composable(Screens.AddThread.route){
-            AddThread(navController,threadViewModel)
+            AddThread(navController,threadViewModel,userViewModel)
         }
         composable(Screens.Profile.route){
             Profile(navController,authViewModel,threadViewModel,userViewModel)

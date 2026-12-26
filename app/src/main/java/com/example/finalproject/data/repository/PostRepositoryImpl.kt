@@ -12,16 +12,20 @@ import com.example.finalproject.domain.Repository.MediaRepository
 import com.example.finalproject.domain.Repository.PostRepository
 import com.example.finalproject.domain.Repository.UserRepository
 import com.example.finalproject.domain.model.PostData
+import com.example.finalproject.domain.model.User
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -173,4 +177,51 @@ class PostRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    /**
+     * Fetches real-time updates for the main home feed (threads + author details).
+     */
+    override fun fetchHomeFeed(): Flow<Resource<List<Pair<PostData, User>>>> = callbackFlow {
+        trySend(Resource.Loading())
+
+        val userCache = mutableMapOf<String, User>()
+
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val feedList = mutableListOf<Pair<PostData, User>>()
+                        val children = snapshot.children.reversed()
+                        for (child in children) {
+                            val thread = child.getValue(PostData::class.java)
+                            if (thread != null && !thread.uid.isNullOrEmpty()) {
+                                val user = userCache.getOrPut(thread.uid) {
+                                    when (val res = userRepository.fetchUser(thread.uid)) {
+                                        is Resource.Success -> res.data ?: User()
+                                        else -> User()
+                                    }
+                                }
+                                feedList.add(Pair(thread, user))
+                            }
+                        }
+                        trySend(Resource.Success(feedList.toList()))
+                    } catch (e: Exception) {
+                        Log.e("PostRepository", "Error building home feed: ${e.message}")
+                        trySend(Resource.Error(e.localizedMessage ?: "Error loading feed"))
+                    }
+                }
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                trySend(Resource.Error(error.message))
+            }
+        }
+
+        val query = threadRef.orderByChild("timestamp")
+        query.addValueEventListener(listener)
+
+        awaitClose {
+            query.removeEventListener(listener)
+        }
+    }.flowOn(Dispatchers.IO)
 }

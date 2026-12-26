@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,196 +41,207 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import com.example.finalproject.data.local.SharedPref
+import com.example.finalproject.R
+import com.example.finalproject.Util.Resource
 import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import com.example.finalproject.R
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.HomeViewModel
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
+import com.example.finalproject.presentation.ViewModel.UserViewModel
 import com.google.accompanist.swiperefresh.SwipeRefresh
 import com.google.accompanist.swiperefresh.rememberSwipeRefreshState
-
+import com.google.firebase.auth.FirebaseAuth
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @RequiresApi(Build.VERSION_CODES.O)
-
- fun timestampToReadableTimeFollowing(timestamp: String):String{
+fun timestampToReadableTimeFollowing(timestamp: String): String {
     val instant = Instant.ofEpochMilli(timestamp.toLong())
-    var formatter = DateTimeFormatter.ofPattern("hh:mm a, dd-MMM-y")
+    val formatter = DateTimeFormatter.ofPattern("hh:mm a, dd-MMM-y")
         .withZone(ZoneId.systemDefault())
     return formatter.format(instant)
-
 }
 
 @Composable
 fun followingThreadsScreen(
     navController: NavController,
     homeViewModel: HomeViewModel,
-    threadViewModel : ThreadViewModel
-){
+    threadViewModel: ThreadViewModel,
+    userViewModel: UserViewModel? = null
+) {
+    val feedState by homeViewModel.feedState.collectAsStateWithLifecycle()
+    val userResource = userViewModel?.userData?.collectAsStateWithLifecycle()?.value
 
-
-    val isLoading by homeViewModel.isLoading.observeAsState()
-    val threadAndUser by homeViewModel.threadAndUser.observeAsState(emptyList())
-
-    var isRefreshing by remember{ mutableStateOf(false)}
+    var isRefreshing by remember { mutableStateOf(false) }
     val swipeRefreshState = rememberSwipeRefreshState(isRefreshing = isRefreshing)
+    val context = LocalContext.current
 
-    LaunchedEffect(isRefreshing){
-        Log.d("SwipeRefresh", "isRefreshing: $isRefreshing")
-        Log.d("SwipeRefresh", "swipeRefreshState.isRefreshing: ${swipeRefreshState.isRefreshing}")
-        if(isRefreshing){
+    val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
+
+    LaunchedEffect(currentUserId) {
+        currentUserId?.let { uid ->
+            userViewModel?.listenToUser(uid, context)
+        }
+    }
+
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) {
             homeViewModel.refreshData()
             isRefreshing = false
         }
     }
-    Column{
+
+    val currentUser = if (userResource is Resource.Success) {
+        (userResource as Resource.Success<User>).data
+    } else null
+
+    Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
         SwipeRefresh(
             state = swipeRefreshState,
             onRefresh = {
                 Log.d("SwipeRefresh", "onRefresh called")
                 isRefreshing = true
             },
-            modifier = Modifier
-                .fillMaxSize().background(MaterialTheme.colorScheme.background)
+            modifier = Modifier.fillMaxSize()
         ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-        ) {
-            if (isLoading == true) {
-                // Display the progress indicator
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(8.dp)
-                    ) {
-                        AsyncImage(
-                            model = SharedPref.getImage(LocalContext.current),
-                            contentDescription = "Profile image",
-                            placeholder = painterResource(R.drawable.profile_image),
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.FillBounds
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (feedState) {
+                    is Resource.Loading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center)
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Column {
-                            Text(
-                                text = SharedPref.getName(LocalContext.current),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "What's new?",
-                                fontSize = 16.sp,
-                                color = Color.DarkGray
-                            )
+                    }
+                    is Resource.Success -> {
+                        val threadAndUser = (feedState as Resource.Success<List<Pair<PostData, User>>>).data ?: emptyList()
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp)
+                            ) {
+                                AsyncImage(
+                                    model = currentUser?.imageUrl,
+                                    contentDescription = "Profile image",
+                                    placeholder = painterResource(R.drawable.profile_image),
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = currentUser?.userName ?: "Guest",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
+                                    Text(
+                                        text = "What's new?",
+                                        fontSize = 14.sp,
+                                        color = Color.Gray
+                                    )
+                                }
+                            }
+                            LazyColumn(
+                                modifier = Modifier.padding(top = 10.dp)
+                            ) {
+                                items(threadAndUser) { pair ->
+                                    HorizontalDivider()
+                                    threadItem(pair.first, pair.second, navController, threadViewModel)
+                                }
+                            }
                         }
                     }
-                    LazyColumn(
-                        modifier = Modifier
-                            .padding(top = 10.dp)
-                    ) {
-                        items(threadAndUser) { pair ->
-                            HorizontalDivider()
-                            threadItem(pair.first, pair.second, navController,threadViewModel)
-                        }
+                    is Resource.Error -> {
+                        Text(
+                            text = (feedState as Resource.Error<List<Pair<PostData, User>>>).message ?: "Error loading feed",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
                     }
                 }
             }
         }
-     }
     }
 }
 
 @SuppressLint("NewApi")
 @Composable
-fun threadItemFollowingThreads(threadData : PostData, user: User, navController: NavController){
-
-        Column (
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp)
-                .background(MaterialTheme.colorScheme.background)
-        ){
-            Row (
-                modifier = Modifier
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ){
-                Row (
-                    verticalAlignment = Alignment.CenterVertically
-                ){
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(user.imageUrl).build(),
-                        contentDescription = "Profile image",
-                        placeholder = painterResource(R.drawable.profile_image),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                navController.navigate(Screens.OtherProfile.route+"/${user.uid}")
-
-                            },
-                        contentScale = ContentScale.FillBounds
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    // Username
-                    Text(
-                        text = user.userName,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                }
-                Text(text = threadData.timestamp,
-                    fontSize = 12.sp,
-                    color = Color.Gray,
+fun threadItemFollowingThreads(threadData: PostData, user: User, navController: NavController) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(user.imageUrl).build(),
+                    contentDescription = "Profile image",
+                    placeholder = painterResource(R.drawable.profile_image),
                     modifier = Modifier
-                        .padding(start = 8.dp)
-                        .align(Alignment.CenterVertically))
-            }
-
-            Column (
-                modifier = Modifier.padding(start = 40.dp,end = 10.dp)
-            ){
-
-                Text(
-                    text = threadData.caption,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight(5),
-                    color = Color.White
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            navController.navigate(Screens.OtherProfile.route + "/${user.uid}")
+                        },
+                    contentScale = ContentScale.Crop
                 )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                if(threadData.imageUrl != ""){
-                    AsyncImage(
-                        model = threadData.imageUrl,
-                        contentDescription = "Thread image",
-                        placeholder = painterResource(R.drawable.profile_image),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.Fit
-                    )
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = user.userName,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
             }
-
+            Text(
+                text = threadData.timestamp,
+                fontSize = 12.sp,
+                color = Color.Gray,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .align(Alignment.CenterVertically)
+            )
         }
 
+        Column(
+            modifier = Modifier.padding(start = 40.dp, end = 10.dp)
+        ) {
+            Text(
+                text = threadData.caption,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            if (!threadData.imageUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = threadData.imageUrl,
+                    contentDescription = "Thread image",
+                    placeholder = painterResource(R.drawable.profile_image),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .clip(RoundedCornerShape(8.dp)),
+                    contentScale = ContentScale.Fit
+                )
+            }
+        }
+    }
 }

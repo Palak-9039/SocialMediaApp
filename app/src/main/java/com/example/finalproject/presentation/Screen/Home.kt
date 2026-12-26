@@ -29,10 +29,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,23 +44,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.example.finalproject.R
-import com.example.finalproject.data.local.SharedPref
+import com.example.finalproject.Util.Resource
 import com.example.finalproject.domain.model.PostData
 import com.example.finalproject.domain.model.User
 import com.example.finalproject.presentation.Navigation.Screens
 import com.example.finalproject.presentation.ViewModel.HomeViewModel
 import com.example.finalproject.presentation.ViewModel.ThreadViewModel
+import com.example.finalproject.presentation.ViewModel.UserViewModel
 import com.google.accompanist.swiperefresh.SwipeRefresh
 import com.google.accompanist.swiperefresh.rememberSwipeRefreshState
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -91,7 +87,6 @@ fun timestampToReadableTime(timestamp: String): String {
             )
         }
     } catch (e: Exception) {
-        // Handle parsing errors
         e.printStackTrace()
         "Invalid Date"
     }
@@ -101,71 +96,35 @@ fun timestampToReadableTime(timestamp: String): String {
 fun Home(
     navController: NavController,
     homeViewModel: HomeViewModel,
-    threadViewModel: ThreadViewModel
+    threadViewModel: ThreadViewModel,
+    userViewModel: UserViewModel
 ) {
-
-
-    val isLoading by homeViewModel.isLoading.observeAsState()
-    val threadAndUser by homeViewModel.threadAndUser.observeAsState(emptyList())
+    val feedState by homeViewModel.feedState.collectAsStateWithLifecycle()
+    val userResource by userViewModel.userData.collectAsStateWithLifecycle()
 
     var isRefreshing by remember { mutableStateOf(false) }
     val swipeRefreshState = rememberSwipeRefreshState(isRefreshing = isRefreshing)
-
     val context = LocalContext.current
 
+    val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
 
-    var userName by remember { mutableStateOf(SharedPref.getUserName(context)) }
-    var imageRef by remember { mutableStateOf(SharedPref.getImage(context)) }
-
-    val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
-
-    val databaseRef = remember {
-        FirebaseDatabase.getInstance()
-            .getReference("users")
-            .child(userId)
-    }
-
-    DisposableEffect(userId) {
-
-        val listener = object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                val newUsername = snapshot.child("userName").getValue(String::class.java)
-                val newImage = snapshot.child("imageUrl").getValue(String::class.java)
-                val newName = snapshot.child("name").getValue(String::class.java)
-
-
-                if (newUsername != null) {
-                    userName = newUsername
-                    SharedPref.saveUsername(context, newUsername)
-                }
-                if (newImage != null) {
-                    imageRef = newImage
-                    SharedPref.saveImage(context, newImage)
-                }
-            }
-
-            override fun onCancelled(error: DatabaseError) {
-                Log.e("Profile Update", "Failed to fetch user data", error.toException())
-            }
-        }
-
-
-        databaseRef.addValueEventListener(listener)
-
-        onDispose {
-            databaseRef.removeEventListener(listener)
+    LaunchedEffect(currentUserId) {
+        currentUserId?.let { uid ->
+            userViewModel.listenToUser(uid, context)
         }
     }
-
 
     LaunchedEffect(isRefreshing) {
-        Log.d("SwipeRefresh", "isRefreshing: $isRefreshing")
-        Log.d("SwipeRefresh", "swipeRefreshState.isRefreshing: ${swipeRefreshState.isRefreshing}")
         if (isRefreshing) {
             homeViewModel.refreshData()
             isRefreshing = false
         }
     }
+
+    val currentUser = if (userResource is Resource.Success) {
+        (userResource as Resource.Success<User>).data
+    } else null
+
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
         SwipeRefresh(
             state = swipeRefreshState,
@@ -173,57 +132,62 @@ fun Home(
                 Log.d("SwipeRefresh", "onRefresh called")
                 isRefreshing = true
             },
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = Modifier.fillMaxSize()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                if (isLoading == true) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp)
-                        ) {
-                            AsyncImage(
-                                model = imageRef,
-                                contentDescription = "Profile image",
-                                placeholder = painterResource(R.drawable.profile_image),
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (feedState) {
+                    is Resource.Loading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    is Resource.Success -> {
+                        val threadAndUser = (feedState as Resource.Success<List<Pair<PostData, User>>>).data ?: emptyList()
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.FillBounds
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Column {
-                                Text(
-                                    text = userName ?: "Guest",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                                    .fillMaxWidth()
+                                    .padding(8.dp)
+                            ) {
+                                AsyncImage(
+                                    model = currentUser?.imageUrl,
+                                    contentDescription = "Profile image",
+                                    placeholder = painterResource(R.drawable.profile_image),
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape),
+                                    contentScale = ContentScale.Crop
                                 )
-                                Text(
-                                    text = "What's new?",
-                                    fontSize = 16.sp,
-                                    color = Color.DarkGray
-                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = currentUser?.userName ?: "Guest",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
+                                    Text(
+                                        text = "What's new?",
+                                        fontSize = 14.sp,
+                                        color = Color.Gray
+                                    )
+                                }
+                            }
+                            LazyColumn(
+                                modifier = Modifier.padding(top = 10.dp)
+                            ) {
+                                items(threadAndUser) { pair ->
+                                    HorizontalDivider()
+                                    threadItem(pair.first, pair.second, navController, threadViewModel)
+                                }
                             }
                         }
-                        LazyColumn(
-                            modifier = Modifier
-                                .padding(top = 10.dp)
-                        ) {
-                            items(threadAndUser) { pair ->
-                                HorizontalDivider()
-                                threadItem(pair.first, pair.second, navController, threadViewModel)
-                            }
-                        }
+                    }
+                    is Resource.Error -> {
+                        Text(
+                            text = (feedState as Resource.Error<List<Pair<PostData, User>>>).message ?: "Error loading feed",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
                     }
                 }
             }
@@ -319,7 +283,7 @@ fun threadItem(
                     contentDescription = "Post Image",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp)), // More rounded = more modern
+                        .clip(RoundedCornerShape(16.dp)),
                     contentScale = ContentScale.FillWidth
                 )
             }
@@ -388,4 +352,3 @@ fun threadItem(
         )
     }
 }
-
