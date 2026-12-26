@@ -62,10 +62,7 @@ fun commentScreen(
     navController: NavController,
     threadViewModel: ThreadViewModel
 ) {
-
-
-    val comments by threadViewModel.commentsState.collectAsStateWithLifecycle()
-    val threadData by threadViewModel.postDetail.collectAsStateWithLifecycle()
+    val commentsResource by threadViewModel.commentsState.collectAsStateWithLifecycle()
 
     LaunchedEffect(threadId) {
         threadViewModel.fetchComments(threadId)
@@ -75,25 +72,34 @@ fun commentScreen(
     var text by remember { mutableStateOf("") }
 
     Scaffold(
-        topBar = { MyTopbar("Comments") }
-    ) {
+        topBar = {
+            MyTopbar(
+                heading = "Comments",
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+    ) { innerPadding ->
         Column(
-            modifier = Modifier.padding(it)
+            modifier = Modifier.padding(innerPadding)
         ) {
-            when (val resource = comments) {
+            when (val resource = commentsResource) {
                 is Resource.Loading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
                 }
 
                 is Resource.Error -> {
-                    Text("Error: ${resource.message}", color = Color.Red)
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(text = "Error: ${resource.message}", color = MaterialTheme.colorScheme.error)
+                    }
                 }
 
                 is Resource.Success -> {
-                    val comments = resource.data ?: emptyList()
+                    val commentsList = resource.data ?: emptyList()
 
                     Box(modifier = Modifier.weight(1f)) {
-                        if (comments.isEmpty()) {
+                        if (commentsList.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
@@ -106,7 +112,7 @@ fun commentScreen(
                             }
                         } else {
                             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                items(comments) { comment ->
+                                items(commentsList) { comment ->
                                     HorizontalDivider(
                                         thickness = 0.5.dp,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
@@ -118,6 +124,7 @@ fun commentScreen(
                     }
                 }
             }
+
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
@@ -171,7 +178,6 @@ fun CommentItem(comment: CommentData) {
             )
         }
     }
-
 }
 
 @Composable
@@ -192,7 +198,7 @@ fun ThreadsTextField(
             onValueChange = onValueChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp)), // Pill shape
+                .clip(RoundedCornerShape(24.dp)),
             placeholder = {
                 Text(
                     "Add a comment...",
@@ -215,20 +221,13 @@ fun ThreadsTextField(
             maxLines = 4,
             shape = RoundedCornerShape(24.dp),
             colors = TextFieldDefaults.colors(
-                // Container Colors
                 focusedContainerColor = containerColor,
                 unfocusedContainerColor = containerColor,
-
-                // Indicator (Border) Colors
                 focusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
                 unfocusedIndicatorColor = Color.Transparent,
-
-                // Text & Cursor Colors
                 cursorColor = MaterialTheme.colorScheme.primary,
                 focusedTextColor = MaterialTheme.colorScheme.onSurface,
                 unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-
-                // Label/Placeholder Colors
                 focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
             ),
@@ -239,7 +238,8 @@ fun ThreadsTextField(
 
 @Composable
 fun MyTopbar(
-    heading: String
+    heading: String,
+    onBackClick: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -250,7 +250,7 @@ fun MyTopbar(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton({}) {
+            IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.Default.ArrowBack,
                     contentDescription = "back"
@@ -258,19 +258,18 @@ fun MyTopbar(
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "${heading}",
+                text = heading,
                 style = TextStyle(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
             )
-
         }
         Row(
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton({}) {
+            IconButton(onClick = {}) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = null

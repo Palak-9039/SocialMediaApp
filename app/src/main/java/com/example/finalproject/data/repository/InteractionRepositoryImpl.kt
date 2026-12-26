@@ -120,6 +120,10 @@ class InteractionRepositoryImpl @Inject constructor(
 
                 // saving to firebase
                 commentsRef.setValue(newComment).await()
+
+                // Automatically trigger notification to thread owner
+                sendCommentNotification(threadId, newComment)
+
                 Resource.Success(Unit)
             } catch (e: Exception) {
                 Resource.Error(e.message ?: "Failed to post comment")
